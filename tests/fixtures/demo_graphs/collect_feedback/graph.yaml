@@ -1,0 +1,109 @@
+# collect_feedback@1: a rating from 1 to 5 and an optional comment; it always ends DONE.
+# Its questions close on their own after prompt_ttl, so an unanswered one never reaches the
+# caller's pending-question expiry node, which may describe an unrelated state.
+graph:
+  id: collect_feedback
+  version: 1
+  kind: SUBGRAPH
+  title: Collect feedback
+  description: Ask for a rating and an optional comment, save it, and finish
+  owner: customer-experience
+  connectors: [reserve]
+
+interface:
+  inputs:
+    topic:      {type: string}
+    account_id: {type: string, required: false}
+  outcomes: [DONE]
+
+context:
+  rating:  {type: "enum[1, 2, 3, 4, 5]",  source: CUSTOMER}
+  comment: {type: string,                 source: CUSTOMER, pii: true}
+  saved:   {type: reserve.FeedbackSaved,  source: ENTERPRISE}
+
+entry: ask_rating
+
+nodes:
+  ask_rating:
+    type: CHOOSE
+    prompt: ask_rating
+    choices: ["1", "2", "3", "4", "5"]
+    choice_labels: rating_label
+    extra_options: [{id: skip, label: skip_feedback}]
+    prompt_ttl: 24h
+    save_as: ctx.rating
+    edges: {next: offer_comment, option.skip: done, timeout: done}
+
+  offer_comment:
+    type: CONFIRM
+    prompt: offer_comment
+    prompt_ttl: 24h
+    edges: {yes: ask_comment, no: no_comment, timeout: no_comment}
+
+  ask_comment:
+    type: COLLECT
+    prompt: ask_comment
+    slot: {name: comment, type: string, extract: none, validate: "size(value) > 0 && size(value) <= 1000"}
+    accept: [text]
+    max_attempts: 2
+    prompt_ttl: 24h
+    save_as: ctx.comment
+    edges: {next: route_by_account, exhausted: no_comment, timeout: no_comment}
+
+  no_comment:
+    type: SET
+    set: {ctx.comment: "''"}
+    edges: {next: route_by_account}
+
+  route_by_account:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "has(input.account_id)", to: save_with_account}
+        - {to: save_without_account}
+
+  # A failed or unknown save is recorded on the visit and never blocks the customer.
+  save_with_account:
+    type: ACT
+    tool: feedback.save
+    input: {account_id: input.account_id, contact: conversation.contact.mobile, topic: input.topic, rating: "int(ctx.rating)", comment: ctx.comment}
+    idempotency_key: "'feedback:' + traversal.id + ':' + input.topic"
+    save_as: ctx.saved
+    edges: {confirmed: thanks, failed: thanks, unknown: thanks}
+
+  save_without_account:
+    type: ACT
+    tool: feedback.save
+    input: {contact: conversation.contact.mobile, topic: input.topic, rating: "int(ctx.rating)", comment: ctx.comment}
+    idempotency_key: "'feedback:' + traversal.id + ':' + input.topic"
+    save_as: ctx.saved
+    edges: {confirmed: thanks, failed: thanks, unknown: thanks}
+
+  thanks:
+    type: INFORM
+    message: thanks
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: DONE
+
+responses:
+  ask_rating:
+    mode: TEMPLATE
+    text: {en: {default: "How was your experience today, from 1 (poor) to 5 (excellent)?"}}
+  rating_label:
+    mode: TEMPLATE
+    text: {en: {default: "{{ {'1': '1 - Poor', '2': '2', '3': '3', '4': '4', '5': '5 - Excellent'}[item] }}"}}
+  skip_feedback:
+    mode: TEMPLATE
+    text: {en: {default: "Skip"}}
+  offer_comment:
+    mode: TEMPLATE
+    text: {en: {default: "Would you like to add a comment?"}}
+  ask_comment:
+    mode: TEMPLATE
+    text: {en: {default: "Please type your comment."}}
+  thanks:
+    mode: TEMPLATE
+    text: {en: {default: "Thank you for your feedback."}}

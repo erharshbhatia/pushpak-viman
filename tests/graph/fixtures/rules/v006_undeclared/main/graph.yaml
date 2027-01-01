@@ -1,0 +1,17 @@
+# Rule fixture: v006_undeclared
+graph: {id: main, version: 1, kind: ROOT, title: v006_undeclared}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+entry: compute
+nodes:
+  compute:
+    type: SET
+    set: {ctx.missing: 1}
+    edges: {next: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}

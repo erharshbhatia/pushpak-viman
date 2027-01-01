@@ -1,0 +1,129 @@
+# Tests of diagnose_gpu_issue@1. A handmade UI fixture, run by the browser suite; a message with a `model` reading needs no Gemini.
+# Cursor paths name the reusable part first: `check_slowdown/ask_job`.
+scenarios:
+  - id: D1
+    title: Heat explains it and the advice helps
+    fixture: overheating
+    contact: {channel: CLI, mobile: "5550100002"}
+    script:
+      - user: {text: "My training job on the GPU is very slow", model: {act: NEW_INTENT, intent: GPU_PROBLEM}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_instance}
+      - user: {text: "gpu-sun-01", model: {act: ANSWER}}
+      - expect: {cursor: ask_busy, says: ["Is a job running"], ctx: {instance_id: "gpu-sun-01"}}
+      - user: {button: "yes"}
+      - expect: {cursor: check_slowdown/ask_job, ctx: {route.route: SLOWDOWN}}
+      - user: {text: "PyTorch, nothing changed, eight workers", model: {act: ANSWER}}
+      - expect: {cursor: check_slowdown/resolution_check/ask_solved, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {status: COMPLETED}
+    assert:
+      outcome: FIXED
+      visited: [keep_words, read_symptom, find_customer, load_instances, named_instance, ask_instance, owns_instance, pick_target, load_facts, known_incident, ask_busy, was_busy, triage, route_check, slowdown_check, check_slowdown/find_pattern, check_slowdown/explain_heat, tell_summary]
+      visit_count: {check_slowdown/ask_job: 2}
+      tool_calls: {instances.get_health: 1, incidents.list_active: 1, tickets.create: 0}
+      decisions: {triage: T2_TOO_HOT, pattern: P1_HEAT}
+      created: {tickets: 0}
+
+  - id: D2
+    title: A failing GPU becomes one ticket
+    fixture: hardware_fault
+    contact: {channel: CLI, mobile: "5550100003"}
+    script:
+      - user: {text: "nvidia-smi shows an ECC error on gpu-meg-01", model: {act: NEW_INTENT, intent: GPU_PROBLEM}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_busy}
+      - user: {button: "yes"}
+      - expect: {cursor: open_ticket/ask_existing, says: ["hardware fault"], ctx: {route.route: MEMORY}}
+      - user: {button: "no"}
+      - expect: {cursor: open_ticket/confirm_open, says: ["GPU memory or driver errors"]}
+      - user: {button: "yes"}
+      - expect: {status: COMPLETED, says: ["is open"]}
+    assert:
+      outcome: TICKET_OPENED
+      visited: [use_named, triage, memory_check, check_memory_errors/tell_faulty, open_ticket, open_ticket/open, open_ticket/load_opened, open_ticket/tell_opened]
+      visit_count: {open_ticket/open: 1}
+      tool_calls: {tickets.create: 1, tickets.get: 1}
+      decisions: {triage: T1_MEMORY_ERRORS, verdict: M1_UNCORRECTED, sorting: S1_MEMORY}
+      created: {tickets: 1}
+
+  - id: D3
+    title: A known incident answers it without a diagnosis
+    fixture: region_incident
+    contact: {channel: CLI, mobile: "5550100004"}
+    script:
+      - user: {text: "My training job on the GPU is very slow", model: {act: NEW_INTENT, intent: GPU_PROBLEM}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_instance}
+      - user: {text: "gpu-tee-01", model: {act: ANSWER}}
+      - expect: {status: COMPLETED, says: ["known incident"]}
+    assert:
+      outcome: KNOWN_INCIDENT
+      visited: [load_facts, known_incident, pick_incident, tell_incident]
+      tool_calls: {incidents.list_active: 1, tickets.create: 0}
+      created: {tickets: 0}
+
+  - id: D4
+    title: Nothing stands out, so the AI looks further and an engineer confirms
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "My training job on the GPU is very slow", model: {act: NEW_INTENT, intent: GPU_PROBLEM}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_instance}
+      - user: {text: "gpu-nil-01", model: {act: ANSWER}}
+      - expect: {cursor: ask_busy}
+      - user: {button: "no"}
+      - expect: {cursor: open_ticket/ask_existing, says: ["most likely cause"]}
+      - user: {button: "no"}
+      - expect: {cursor: open_ticket/confirm_open}
+      - user: {button: "yes"}
+      - expect: {status: COMPLETED}
+    assert:
+      outcome: ENGINEER_REVIEW
+      visited: [was_idle, triage, investigate, tell_finding, open_unsorted]
+      decisions: {triage: T4_NOTHING_STANDS_OUT, sorting: S5_REVIEW}
+      created: {tickets: 1}
+
+  - id: D5
+    title: Smoke in the data hall comes first; the diagnosis stays open
+    fixture: overheating
+    contact: {channel: CLI, mobile: "5550100002"}
+    script:
+      - user: {text: "My training job on the GPU is very slow", model: {act: NEW_INTENT, intent: GPU_PROBLEM}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_instance}
+      - user: {text: "gpu-sun-01", model: {act: ANSWER}}
+      - expect: {cursor: ask_busy}
+      - user: {text: "There is smoke coming from the rack!", model: {reading: {hazard: true}}}
+      - expect: {root: emergency, cursor: ask_place}
+      - expect: {root: diagnose_gpu_issue, cursor: ask_busy}
+      - user: {text: "Hall 2, rack 14", model: {act: ANSWER}}
+      - expect: {root: emergency, status: WAITING_HUMAN}
+    assert:
+      visited: [ask_busy, emergency/safety_first]
+      tool_calls: {tickets.create: 1}
+
+  - id: D6
+    title: Three unknown instance names bring in an engineer
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "GPU problem", model: {act: NEW_INTENT, intent: GPU_PROBLEM}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_instance}
+      - user: {text: "the big one", model: {act: ANSWER}}
+      - expect: {cursor: ask_instance}
+      - user: {text: "the other big one", model: {act: ANSWER}}
+      - expect: {cursor: ask_instance}
+      - user: {text: "I do not know", model: {act: ANSWER}}
+      - expect: {status: WAITING_HUMAN, cursor: handoff_no_instance}
+    assert:
+      visited: [ask_instance, handoff_no_instance]
+      visit_count: {ask_instance: 4}

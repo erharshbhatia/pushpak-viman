@@ -1,0 +1,13 @@
+graph: {id: pinned, version: 2, kind: ROOT, title: Pinned v2}
+intents:
+  - {id: pinned, description: Pinned, examples: {en: ["pinned"]}}
+entry: ask
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+nodes:
+  ask: {type: CONFIRM, prompt: ask, edges: {"yes": said, "no": said}}
+  said: {type: RESPOND, message: said, edges: {next: done}}
+  done: {type: COMPLETE, outcome: V2}
+  expired: {type: RESPOND, message: said, edges: {next: done}}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Go?"}}}
+  said: {mode: TEMPLATE, text: {en: {default: "version two"}}}

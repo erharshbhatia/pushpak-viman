@@ -1,0 +1,213 @@
+# Tests of restart_instance@1. A handmade UI fixture, run by the browser suite; a message with a `model` reading needs no Gemini.
+# `$operation.operation_id` is the operation the restart returned.
+scenarios:
+  - id: R1
+    title: One instance is restarted and the update arrives
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "Please restart my instance", model: {act: NEW_INTENT, intent: RESTART_INSTANCE}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: confirm_restart, says: ["Average GPU use"]}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_cause}
+      - user: {button: SLOW}
+      - expect: {cursor: await_restart, status: WAITING_EVENT, ctx: {cause: SLOW}}
+      - event: {source: instance_operation, key: "$operation.operation_id", status: SUCCEEDED}
+      - expect: {cursor: another_instance, says: ["is back"]}
+      - user: {button: "no"}
+      - expect: {cursor: collect_feedback/ask_score}
+      - user: {button: "5"}
+      - expect: {cursor: collect_feedback/ask_note}
+      - user: {text: "It was quick", model: {act: ANSWER}}
+      - expect: {status: COMPLETED}
+    assert:
+      outcome: RESTARTED
+      visited: [find_customer, load_instances, how_many, use_only_one, read_restarts, decide_cooldown, start_counts, load_health, remember_status, show_health, confirm_restart, ask_cause, check_status, compare_status, send_restart, tell_started, await_restart, route_update, finished_by_update, check_result, tell_restarted, count_restart, another_instance, ask_feedback]
+      visit_count: {send_restart: 1}
+      tool_calls: {instances.restart: 1, engine.counter.increment: 1, feedback.submit: 1}
+      decisions: {cooldown: C3_FREE}
+      created: {operations: 1}
+
+  - id: R2
+    title: The rack monitor only hints; nothing is promised before the update
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "Please restart my instance", model: {act: NEW_INTENT, intent: RESTART_INSTANCE}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: confirm_restart, says: ["Average GPU use"]}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_cause}
+      - user: {button: SLOW}
+      - expect: {cursor: await_restart, status: WAITING_EVENT, ctx: {cause: SLOW}}
+      - event: {source: rack_monitor, key: "$operation.operation_id", status: POWER_ON}
+      - expect: {cursor: await_restart, status: WAITING_EVENT, never_says: ["is back"]}
+      - advance: "30s"
+      - event: {source: instance_operation, key: "$operation.operation_id", status: SUCCEEDED}
+      - expect: {cursor: another_instance, says: ["is back"]}
+      - user: {button: "no"}
+      - expect: {cursor: collect_feedback/ask_score}
+      - user: {button: skip}
+      - expect: {status: COMPLETED}
+    assert:
+      outcome: RESTARTED
+      visited: [check_after_hint, route_after_hint, route_update, tell_restarted]
+      visit_count: {send_restart: 1, check_after_hint: 1}
+      tool_calls: {instances.get_operation: 1}
+
+  - id: R3
+    title: Three failed restarts pause restarts, also in a new conversation
+    fixture: hardware_fault
+    contact: {channel: CLI, mobile: "5550100003"}
+    script:
+      - user: {text: "Please restart my instance", model: {act: NEW_INTENT, intent: RESTART_INSTANCE}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: confirm_restart, says: ["Average GPU use"]}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_cause}
+      - user: {button: SLOW}
+      - expect: {cursor: await_restart, status: WAITING_EVENT, ctx: {cause: SLOW}}
+      - event: {source: instance_operation, key: "$operation.operation_id", status: FAILED}
+      - expect: {cursor: choose_next, ctx: {restarts.count: 1}}
+      - user: {button: TRY_AGAIN}
+      - expect: {cursor: confirm_restart, says: ["Average GPU use"]}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_cause}
+      - user: {button: SLOW}
+      - expect: {cursor: await_restart, ctx: {sends: 2}}
+      - event: {source: instance_operation, key: "$operation.operation_id", status: FAILED}
+      - expect: {cursor: choose_next, ctx: {restarts.count: 2}}
+      - user: {button: TRY_AGAIN}
+      - expect: {cursor: confirm_restart, says: ["Average GPU use"]}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_cause}
+      - user: {button: SLOW}
+      - expect: {cursor: await_restart, ctx: {sends: 3}}
+      - event: {source: instance_operation, key: "$operation.operation_id", status: FAILED}
+      - expect: {status: COMPLETED, ctx: {restarts.count: 3}}
+      - contact: {channel: CLI, mobile: "5550100003", new: true}
+      - user: {text: "Please restart my instance", model: {act: NEW_INTENT, intent: RESTART_INSTANCE}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {status: COMPLETED, ctx: {cooldown.blocked: true}}
+    assert:
+      outcome: RESTARTS_LOCKED
+      visited: [record_failure, too_many, tell_resting_now]
+      tool_calls: {instances.restart: 3, engine.counter.increment: 3}
+
+  - id: R4
+    title: No update comes, so the operation is checked until it ends
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "Please restart my instance", model: {act: NEW_INTENT, intent: RESTART_INSTANCE}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: confirm_restart, says: ["Average GPU use"]}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_cause}
+      - user: {button: SLOW}
+      - expect: {cursor: await_restart, status: WAITING_EVENT, ctx: {cause: SLOW}}
+      - advance: "12m"
+      - expect: {cursor: wait_to_poll, status: WAITING_TIMER}
+      - event: {source: instance_operation, key: "$operation.operation_id", status: SUCCEEDED, mode: settle}
+      - advance: "2m"
+      - expect: {cursor: another_instance, says: ["is back"]}
+      - user: {button: "no"}
+      - expect: {cursor: collect_feedback/ask_score}
+      - user: {button: skip}
+      - expect: {status: COMPLETED}
+    assert:
+      outcome: RESTARTED
+      visited: [poll_restart, route_progress, still_going, tell_still_going, count_poll, wait_to_poll, finished_by_poll, tell_restarted]
+      visit_count: {send_restart: 1, poll_restart: 2}
+
+  - id: R5
+    title: The customer writes while the restart runs
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "Please restart my instance", model: {act: NEW_INTENT, intent: RESTART_INSTANCE}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: confirm_restart, says: ["Average GPU use"]}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_cause}
+      - user: {button: SLOW}
+      - expect: {cursor: await_restart, status: WAITING_EVENT, ctx: {cause: SLOW}}
+      - user: {text: "is it done yet?", model: {act: ANSWER}}
+      - expect: {cursor: await_restart, status: WAITING_EVENT, says: ["still running"]}
+      - event: {source: instance_operation, key: "$operation.operation_id", status: SUCCEEDED}
+      - expect: {cursor: another_instance, says: ["is back"]}
+      - user: {button: "no"}
+      - expect: {cursor: collect_feedback/ask_score}
+      - user: {button: skip}
+      - expect: {status: COMPLETED}
+    assert:
+      outcome: RESTARTED
+      visited: [tell_in_progress, await_restart, route_update]
+      visit_count: {send_restart: 1}
+
+  - id: R6
+    title: The customer says no
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "Please restart my instance", model: {act: NEW_INTENT, intent: RESTART_INSTANCE}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: confirm_restart}
+      - user: {button: "no"}
+      - expect: {status: COMPLETED}
+    assert:
+      outcome: NOT_RESTARTED
+      visited: [show_health, confirm_restart]
+      tool_calls: {instances.restart: 0}
+
+  - id: R7
+    title: Several instances; the customer picks one
+    fixture: multi_instance
+    contact: {channel: CLI, mobile: "5550100006"}
+    script:
+      - user: {text: "Please restart my instance", model: {act: NEW_INTENT, intent: RESTART_INSTANCE}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: choose_instance}
+      - user: {button: "gpu-ara-02"}
+      - expect: {cursor: confirm_restart, ctx: {target.instance_id: "gpu-ara-02"}}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_cause}
+      - user: {button: PLANNED}
+      - expect: {cursor: await_restart}
+      - event: {source: instance_operation, key: "$operation.operation_id", status: SUCCEEDED}
+      - expect: {cursor: another_instance, says: ["is back"]}
+      - user: {button: "no"}
+      - expect: {cursor: collect_feedback/ask_score}
+      - user: {button: "4"}
+      - expect: {cursor: collect_feedback/ask_note}
+      - user: {text: "fine", model: {act: ANSWER}}
+      - expect: {status: COMPLETED}
+    assert:
+      outcome: RESTARTED
+      visited: [how_many, choose_instance, read_restarts, send_restart]
+      tool_calls: {instances.restart: 1}
+
+  - id: R8
+    title: No answer in twelve hours closes the request
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "Please restart my instance", model: {act: NEW_INTENT, intent: RESTART_INSTANCE}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: confirm_restart}
+      - advance: "12h"
+      - expect: {status: COMPLETED, says: ["didn't hear back"]}
+    assert:
+      outcome: EXPIRED
+      visited: [confirm_restart, expired_close]
+      tool_calls: {instances.restart: 0}

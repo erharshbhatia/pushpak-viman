@@ -1,0 +1,45 @@
+# Harness tests: buttons only, so no turn needs a model.
+scenarios:
+  - id: S1
+    title: Menu → intent button → restart → signed callback → running
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: SIM_RESTART}
+      - expect: {status: AWAITING_INPUT, cursor: ask_restart, says: ["Restart the test instance now?"]}
+      - user: {button: "yes"}
+      - expect: {status: WAITING_EVENT, cursor: await_restart, says: ["started."]}
+      - event: {source: instance_operation, key: "$operation.operation_id", status: SUCCEEDED}
+      - expect: {status: COMPLETED, last_edge: next, says: ["running again"], ctx: {callback.status: SUCCEEDED}}
+    assert:
+      outcome: RESTARTED
+      visited: [ask_restart, restart, await_restart, route_callback, tell_running]
+      tool_calls: {instances.restart: 1}
+      created: {operations: 1}
+
+  - id: S2
+    title: No callback → the 16-minute wait times out when the clock advances
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: SIM_RESTART}
+      - user: {button: "yes"}
+      - expect: {status: WAITING_EVENT, cursor: await_restart}
+      - advance: 15m
+      - expect: {status: WAITING_EVENT, cursor: await_restart}
+      - advance: 1m
+      - expect: {status: COMPLETED, last_edge: timeout, says: ["taking too long"]}
+    assert:
+      outcome: EXPIRED
+      visit_count: {tell_late: 1, tell_running: 0}
+
+  - id: S3
+    title: A button that is not on offer fails with the buttons shown
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: SIM_RESTART}
+      - user: {button: maybe}

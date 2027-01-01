@@ -1,0 +1,18 @@
+[project]
+name = "connectors-builtin"
+version = "0.1.0"
+description = "Generic engine-hosted tools (no tenant words)."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "engine",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.10"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "connectors_builtin"
+
+[tool.uv.sources]
+engine = { workspace = true }

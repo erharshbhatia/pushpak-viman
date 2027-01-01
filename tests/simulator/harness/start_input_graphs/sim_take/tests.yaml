@@ -1,0 +1,26 @@
+# Two graphs, one conversation: the period a finished `sim_offer` run offers
+# fills `sim_take`'s accepted input, so its question is skipped. Buttons only (no model).
+scenarios:
+  - id: T1
+    title: A finished run's offer skips the next workflow's question
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: SIM_OFFER}
+      - user: {button: PREVIOUS}
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: SIM_TAKE}
+      - expect: {status: COMPLETED, says: ["Taken the PREVIOUS period."], ctx: {which: PREVIOUS}}
+    assert:
+      outcome: DONE
+      visit_count: {pick: 1}
+
+  - id: T2
+    title: Without a finished run the question is asked
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: SIM_TAKE}
+      - expect: {status: AWAITING_INPUT, cursor: pick, says: ["Which period?"]}

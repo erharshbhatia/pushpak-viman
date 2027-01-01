@@ -1,0 +1,14 @@
+graph: {id: inner_timeout, version: 1, kind: SUBGRAPH, title: Inner question with a timeout}
+interface:
+  outcomes: [AGREED, TIMED_OUT]
+entry: agree
+nodes:
+  agree:
+    type: CONFIRM
+    prompt: agree
+    prompt_ttl: 10m
+    edges: {"yes": agreed, "no": agreed, timeout: timed_out}
+  agreed: {type: COMPLETE, outcome: AGREED}
+  timed_out: {type: COMPLETE, outcome: TIMED_OUT}
+responses:
+  agree: {mode: TEMPLATE, text: {en: {default: "Agree?"}}}

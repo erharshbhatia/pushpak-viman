@@ -1,0 +1,281 @@
+# open_ticket@1: one support ticket per problem, with what was checked. A handmade UI fixture.
+graph:
+  id: open_ticket
+  version: 1
+  kind: SUBGRAPH
+  title: Open a support ticket
+  description: Sort the problem, reuse a ticket the customer already has, or open exactly one after a yes
+  owner: support-desk
+  connectors: [gpucloud]
+
+interface:
+  inputs:
+    account:     {type: gpucloud.Account}
+    instance_id: {type: string}
+    problem:     {type: string}      # MEMORY_FAULT | OVERHEATING | SLOW_JOB | RESTART_FAILED | ENGINEER_REVIEW
+    concern:     {type: string}      # the customer's own words
+    findings:    {type: string}      # what the checks found
+    answers:     {type: string, required: false}
+  outputs:
+    ticket_id: {type: string}
+    status:    {type: string}
+  outcomes: [OPENED, REUSED, DECLINED, NOT_OPENED]
+
+params:
+  subject_memory: "GPU memory or driver errors"
+  subject_heat: "GPU overheating"
+  subject_slow: "Slow GPU job"
+  subject_restart: "Restart failed"
+  subject_review: "Engineer review"
+  max_number_tries: 2
+
+types:
+  Sorted:
+    fields:
+      category: {type: "enum[HARDWARE, PERFORMANCE, OTHER]"}
+      priority: {type: "enum[NORMAL, HIGH, URGENT]"}
+      subject:  {type: string}
+
+context:
+  sorted:    {type: local.Sorted,    source: COMPUTED}
+  number:    {type: string,          source: CUSTOMER}
+  existing:  {type: gpucloud.Ticket, source: ENTERPRISE, freshness: NEAR}
+  details:   {type: string,          source: COMPUTED}
+  opened:    {type: gpucloud.Ticket, source: ENTERPRISE}
+
+entry: sort_problem
+
+nodes:
+  sort_problem:
+    type: DECIDE
+    policy: sorting
+    save_as: ctx.sorted
+    edges: {next: ask_existing, unknown: handoff_unsorted}
+
+  # ---- the customer may have a ticket already ----
+  ask_existing:
+    type: CONFIRM
+    prompt: ask_existing
+    edges: {yes: ask_number, no: write_details}
+
+  ask_number:
+    type: COLLECT
+    prompt: ask_number
+    retry_prompts: {2: ask_number_retry}
+    slot:
+      name: number
+      type: string
+      extract: auto
+      pattern: "TCK-\\d{6}"
+      validate: "value.matches('^TCK-[0-9]{6}$')"
+    max_attempts: params.max_number_tries
+    save_as: ctx.number
+    edges: {next: load_existing, exhausted: write_details}
+
+  load_existing:
+    type: FETCH
+    description: The ticket as it is now
+    calls:
+      existing: {tool: tickets.get, input: {account_id: input.account.account_id, ticket_id: ctx.number}, save_as: ctx.existing}
+    edges: {next: still_open, business_error.NOT_FOUND: ask_number, error: handoff_unchecked}
+
+  still_open:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.existing.status != 'RESOLVED' && ctx.existing.category == ctx.sorted.category", to: tell_reused}
+        - {to: write_details}
+
+  tell_reused:
+    type: RESPOND
+    message: reused
+    edges: {next: reused}
+
+  # ---- one new ticket, after a yes ----
+  write_details:
+    type: SET
+    description: Everything the engineers need, as text
+    set:
+      ctx.details: >-
+        input.problem + ' on ' + input.instance_id + ' | customer: ' + input.concern +
+        ' | found: ' + input.findings + ' | answers: ' + (has(input.answers) ? input.answers : 'none')
+    edges: {next: confirm_open}
+
+  confirm_open:
+    type: CONFIRM
+    prompt: confirm_open
+    edges: {yes: open, no: tell_declined}
+
+  open:
+    type: ACT
+    tool: tickets.create
+    input:
+      account_id: input.account.account_id
+      instance_id: input.instance_id
+      category: ctx.sorted.category
+      priority: ctx.sorted.priority
+      subject: ctx.sorted.subject
+      details: ctx.details
+    idempotency_key: "input.account.account_id + ':' + input.instance_id + ':' + input.problem + ':' + traversal.id"
+    requires_confirmation: true
+    save_as: ctx.opened
+    edges: {confirmed: load_opened, failed: tell_failed, unknown: handoff_unknown}
+
+  load_opened:
+    type: FETCH
+    calls:
+      existing: {tool: tickets.get, input: {account_id: input.account.account_id, ticket_id: ctx.opened.ticket_id}, save_as: ctx.existing}
+    edges: {next: tell_opened, error: tell_opened_short}
+
+  tell_opened:
+    type: RESPOND
+    message: opened
+    edges: {next: opened}
+
+  tell_opened_short:
+    type: RESPOND
+    message: opened_short
+    edges: {next: opened_short}
+
+  tell_declined:
+    type: RESPOND
+    message: declined
+    edges: {next: declined}
+
+  tell_failed:
+    type: RESPOND
+    message: open_failed
+    edges: {next: handoff_failed}
+
+  # ---- people ----
+  handoff_unknown:
+    type: HANDOFF
+    queue: support_desk
+    reason_codes: "['TICKET_OUTCOME_UNKNOWN']"
+    summary: unknown_summary
+    customer_message: to_person
+    sla: 15m
+    edges: {release: not_opened, sla_breach: not_opened}
+
+  handoff_failed:
+    type: HANDOFF
+    queue: support_desk
+    reason_codes: "['TICKET_REFUSED']"
+    summary: failed_summary
+    customer_message: to_person
+    sla: 15m
+    edges: {release: not_opened, sla_breach: not_opened}
+
+  handoff_unchecked:
+    type: HANDOFF
+    queue: support_desk
+    reason_codes: "['TICKET_CHECK_UNAVAILABLE']"
+    summary: unchecked_summary
+    customer_message: to_person
+    sla: 15m
+    edges: {release: not_opened, sla_breach: not_opened}
+
+  handoff_unsorted:
+    type: HANDOFF
+    queue: support_desk
+    reason_codes: "['PROBLEM_UNSORTED']"
+    summary: unsorted_summary
+    customer_message: to_person
+    sla: 15m
+    edges: {release: not_opened, sla_breach: not_opened}
+
+  # ---- ends ----
+  opened:
+    type: COMPLETE
+    outcome: OPENED
+    output: {ticket_id: ctx.opened.ticket_id, status: ctx.existing.status}
+  opened_short:
+    type: COMPLETE
+    outcome: OPENED
+    output: {ticket_id: ctx.opened.ticket_id, status: ctx.opened.status}
+  reused:
+    type: COMPLETE
+    outcome: REUSED
+    output: {ticket_id: ctx.existing.ticket_id, status: ctx.existing.status}
+  declined:
+    type: COMPLETE
+    outcome: DECLINED
+  not_opened:
+    type: COMPLETE
+    outcome: NOT_OPENED
+
+policies:
+  sorting:
+    output:
+      category: {type: "enum[HARDWARE, PERFORMANCE, OTHER]"}
+      priority: {type: "enum[NORMAL, HIGH, URGENT]"}
+      subject:  {type: string}
+    rules:
+      - id: S1_MEMORY
+        when: "input.problem == 'MEMORY_FAULT'"
+        then: {category: "'HARDWARE'", priority: "'HIGH'", subject: params.subject_memory}
+      - id: S2_HEAT
+        when: "input.problem == 'OVERHEATING'"
+        then: {category: "'HARDWARE'", priority: "'HIGH'", subject: params.subject_heat}
+      - id: S3_SLOW
+        when: "input.problem == 'SLOW_JOB'"
+        then: {category: "'PERFORMANCE'", priority: "'NORMAL'", subject: params.subject_slow}
+      - id: S4_RESTART
+        when: "input.problem == 'RESTART_FAILED'"
+        then: {category: "'HARDWARE'", priority: "'URGENT'", subject: params.subject_restart}
+      - id: S5_REVIEW
+        when: "true"
+        then: {category: "'OTHER'", priority: "'NORMAL'", subject: params.subject_review}
+    on_unknown: {category: "'OTHER'", priority: "'NORMAL'", subject: "''"}
+
+responses:
+  ask_existing:
+    mode: TEMPLATE
+    text: {en: {default: "Do you already have a ticket for this problem?"}}
+  ask_number:
+    mode: TEMPLATE
+    text: {en: {default: "What is its number? It looks like TCK-000001."}}
+  ask_number_retry:
+    mode: TEMPLATE
+    text: {en: {default: "I can't find that ticket. Please check the number once more."}}
+  reused:
+    mode: TEMPLATE
+    text:
+      en:
+        default: |
+          Ticket {{ ctx.existing.ticket_id }} is still open ({{ ctx.existing.status | lower }}), so I won't open a second one.
+          Latest note: {{ ctx.existing.last_update | default('none yet') }}
+  confirm_open:
+    mode: TEMPLATE
+    text: {en: {default: "I'd open a ticket \"{{ ctx.sorted.subject }}\" for {{ input.instance_id }} with everything we checked. Shall I?"}}
+  opened:
+    mode: TEMPLATE
+    text:
+      en:
+        default: |
+          Ticket {{ ctx.opened.ticket_id }} is open with {{ ctx.sorted.priority | lower }} priority.
+          Opened {{ ctx.existing.created_at | datetime }}. An engineer will write to you here.
+  opened_short:
+    mode: TEMPLATE
+    text: {en: {default: "Ticket {{ ctx.opened.ticket_id }} is open. An engineer will write to you here."}}
+  declined:
+    mode: TEMPLATE
+    text: {en: {default: "Fine, no ticket. Tell me if you change your mind."}}
+  open_failed:
+    mode: TEMPLATE
+    text: {en: {default: "The ticket system refused the ticket, so nothing was opened yet."}}
+  to_person:
+    mode: TEMPLATE
+    text: {en: {default: "Someone from the support desk will take this over. They can see what we checked."}}
+  unknown_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Ticket outcome unknown for {{ input.instance_id }}, {{ input.problem }}. {{ ctx.details }}"}}
+  failed_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Ticket refused ({{ ctx.sorted.category }}) for {{ input.account.account_id }}. {{ ctx.details }}"}}
+  unchecked_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Could not read ticket {{ ctx.number }} for {{ input.account.account_id }}. Problem: {{ input.problem }}."}}
+  unsorted_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Unknown problem kind {{ input.problem }} for {{ input.instance_id }}. Findings: {{ input.findings }}"}}

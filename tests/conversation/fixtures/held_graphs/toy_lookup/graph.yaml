@@ -1,0 +1,28 @@
+# Held-lines test graph : its first question takes a reference
+# of a declared form and lives longer than the front request's, so it is handed over by the
+# listener when the front request expires. Test-only names; no tenant concept.
+graph: {id: toy_lookup, version: 1, kind: ROOT, title: Toy lookup}
+intents:
+  - id: TOY_LOOKUP
+    description: Customer wants a record looked up
+    examples: {en: ["look up my record"]}
+    buttons: [menu.toy_lookup]
+requires: {channels: [CLI]}
+context:
+  lookup_ref: {type: string, source: CUSTOMER, pii: true}
+entry: ask_lookup_ref
+defaults: {prompt_ttl: 3h, on_prompt_expired: done}
+nodes:
+  ask_lookup_ref:
+    type: COLLECT
+    prompt: ask_lookup_ref
+    slot: {name: lookup_ref, type: string, extract: pattern, pattern: '^[0-9]{2}/[0-9]{5}/[0-9]{2}$'}
+    accept: [text]
+    max_attempts: 2
+    save_as: ctx.lookup_ref
+    edges: {next: tell, exhausted: done}
+  tell: {type: RESPOND, message: tell, edges: {next: done}}
+  done: {type: COMPLETE, outcome: LOOKED_UP}
+responses:
+  ask_lookup_ref: {mode: TEMPLATE, text: {en: {default: "Which record reference should I look up?"}}}
+  tell: {mode: TEMPLATE, text: {en: {default: "That record is open."}}}

@@ -1,0 +1,18 @@
+# A subgraph question with its own prompt_ttl and timeout edge: that edge wins over the root
+# graph's on_prompt_expired.
+graph: {id: nested_timeout, version: 1, kind: ROOT, title: Nested question with its own timeout}
+intents:
+  - {id: nested_timeout, description: Nested timeout, examples: {en: ["nested timeout"]}}
+entry: go
+defaults: {prompt_ttl: 2h, on_prompt_expired: expired}
+nodes:
+  go:
+    type: SUBGRAPH
+    graph: inner_timeout@1
+    edges: {AGREED: done, TIMED_OUT: late}
+  done: {type: COMPLETE, outcome: DONE}
+  late: {type: COMPLETE, outcome: SUBGRAPH_TIMED_OUT}
+  expired: {type: RESPOND, message: expired, edges: {next: closed}}
+  closed: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  expired: {mode: TEMPLATE, text: {en: {default: "Expired."}}}

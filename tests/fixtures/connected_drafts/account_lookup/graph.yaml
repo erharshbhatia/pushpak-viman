@@ -1,0 +1,43 @@
+# account_lookup@1: one typed account ID, one read. Used as a draft tested against a live API.
+graph:
+  id: account_lookup
+  version: 1
+  kind: SUBGRAPH
+  title: Look up an account
+  description: Ask for an account ID and read that account
+  owner: tests
+  connectors: [reserve]
+
+interface:
+  outcomes: [LOOKED_UP, CANCELLED]
+
+context:
+  account_id: {type: string, source: CUSTOMER}
+  account:    {type: reserve.Account, source: ENTERPRISE}
+
+entry: ask_account
+
+nodes:
+  ask_account:
+    type: COLLECT
+    prompt: ask_account
+    slot: {name: account_id, type: string, extract: pattern, pattern: "^acct-[0-9]{4}$"}
+    accept: [text]
+    max_attempts: 2
+    prompt_ttl: 10m
+    save_as: ctx.account_id
+    edges: {next: read_account, exhausted: cancelled, timeout: cancelled}
+
+  read_account:
+    type: FETCH
+    calls:
+      account: {tool: accounts.get, input: {account_id: ctx.account_id}, save_as: ctx.account}
+    edges: {next: looked_up, error: looked_up}
+
+  looked_up: {type: COMPLETE, outcome: LOOKED_UP}
+  cancelled: {type: COMPLETE, outcome: CANCELLED}
+
+responses:
+  ask_account:
+    mode: TEMPLATE
+    text: {en: {default: "What is your account ID?"}}

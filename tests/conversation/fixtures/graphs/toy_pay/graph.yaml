@@ -1,0 +1,123 @@
+# Conversation-layer test graph: a choice, a confirmation, an event wait with a `turn`
+# edge, and prompt expiry. No tools: the conversation layer is what is under test.
+graph:
+  id: toy_pay
+  version: 1
+  kind: ROOT
+  title: Toy payment
+
+intents:
+  - id: TOY_PAY
+    description: Customer wants to make a toy payment
+    examples: {en: ["I want to pay", "make a payment"]}
+    buttons: [menu.toy_pay]
+
+requires:
+  channels: [CLI]
+
+params:
+  pay_wait: 15m
+
+types:
+  Callback:
+    fields:
+      status: {type: string}
+
+context:
+  method:   {type: "enum[UPI, CARD]", source: CUSTOMER}
+  callback: {type: local.Callback, source: ENTERPRISE}
+  # A value the workflow reads from the opening message.
+  payer_ref: {type: string, source: CUSTOMER, pii: true, pattern: '^[0-9]{6}$', describe: "the payer's reference"}
+
+entry: read_ref
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: expired
+
+nodes:
+  read_ref:
+    type: SET
+    set:
+      ctx.payer_ref: "has(turn.text) && turn.text == 'ref' ? turn.text : ''"
+    edges: {next: pick_method}
+
+  pick_method:
+    type: CHOOSE
+    prompt: pick_method
+    choices: [UPI, CARD]
+    choice_labels: method_label
+    save_as: ctx.method
+    edges: {next: confirm}
+
+  confirm:
+    type: CONFIRM
+    prompt: confirm
+    edges: {"yes": await_payment, "no": not_paid}
+
+  await_payment:
+    type: WAIT_EVENT
+    description: the payment confirmation
+    source: toy_payment
+    key: "'toy-ref'"
+    timeout: params.pay_wait
+    save_as: ctx.callback
+    edges:
+      next: paid
+      timeout: not_paid
+      turn: tell_waiting
+
+  tell_waiting:
+    type: RESPOND
+    message: still_waiting
+    edges: {next: await_payment}
+
+  paid:
+    type: RESPOND
+    message: paid
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: PAID
+
+  not_paid:
+    type: RESPOND
+    message: not_paid
+    edges: {next: closed_unpaid}
+
+  closed_unpaid:
+    type: COMPLETE
+    outcome: NOT_PAID
+
+  expired:
+    type: RESPOND
+    message: expired
+    edges: {next: closed_expired}
+
+  closed_expired:
+    type: COMPLETE
+    outcome: EXPIRED
+
+responses:
+  pick_method:
+    mode: TEMPLATE
+    text: {en: {default: "How would you like to pay?"}}
+  method_label:
+    mode: TEMPLATE
+    text: {en: {default: "{{ item }}"}}
+  confirm:
+    mode: TEMPLATE
+    text: {en: {default: "Pay with {{ ctx.method }}?"}}
+  still_waiting:
+    mode: TEMPLATE
+    text: {en: {default: "Your payment is still being confirmed."}}
+  paid:
+    mode: TEMPLATE
+    text: {en: {default: "Payment received."}}
+  not_paid:
+    mode: TEMPLATE
+    text: {en: {default: "No confirmation arrived; nothing was charged."}}
+  expired:
+    mode: TEMPLATE
+    text: {en: {default: "I've closed this payment because there was no reply. No payment was made."}}

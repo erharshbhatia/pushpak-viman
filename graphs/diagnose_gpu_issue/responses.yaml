@@ -1,0 +1,149 @@
+# Every message of diagnose_gpu_issue@1.
+ask_symptom:
+  mode: TEMPLATE
+  text:
+    en: {default: "What is happening with {{ ctx.instance.name }}?"}
+    hi: {default: "{{ ctx.instance.name }} में क्या दिक्कत है?"}
+    bn: {default: "{{ ctx.instance.name }}-এ কী সমস্যা হচ্ছে?"}
+symptom_label:
+  mode: TEMPLATE
+  text:
+    en: {default: "{{ {'SLOW': 'It is slow', 'ERRORS': 'Errors or crashes', 'UNREACHABLE': 'I cannot reach it', 'OTHER': 'Something else'}[item] }}"}
+    hi: {default: "{{ {'SLOW': 'धीमा चल रहा है', 'ERRORS': 'एरर या क्रैश', 'UNREACHABLE': 'कनेक्ट नहीं होता', 'OTHER': 'कुछ और'}[item] }}"}
+    bn: {default: "{{ {'SLOW': 'আস্তে চলছে', 'ERRORS': 'এরর বা ক্র্যাশ', 'UNREACHABLE': 'কানেক্ট হচ্ছে না', 'OTHER': 'অন্য কিছু'}[item] }}"}
+
+# After the investigation. A model words it from the evidence below; code checks every number,
+# and the fallback is sent when a check fails.
+finding:
+  mode: LLM_PHRASED
+  instructions: >
+    In two or three short, plain sentences, tell the customer the likely cause of the problem and
+    the readings that show it. Say "likely": this is a finding, not a proof. Use only the
+    evidence. Do not offer, promise or announce any action: the next message does that. Do not
+    mention tools, confidence scores or internal ids.
+  evidence: [ctx.finding.cause, ctx.finding.explanation, ctx.health, ctx.instance.name]
+  fallback: &cause_text
+    en:
+      default: |
+        {% if ctx.cause == 'HARDWARE_FAULT' %}
+        {{ ctx.instance.name }} likely has a hardware fault: {{ ctx.health.ecc_uncorrected_total }} uncorrected memory errors and {{ ctx.health.xid_error_count }} driver errors (Xid) were recorded. Results from recent jobs may be wrong, and a restart alone does not repair this.
+        {% elif ctx.cause == 'OVERHEATING' %}
+        {{ ctx.instance.name }} is likely slowed down by heat: the hottest GPU is at {{ ctx.health.max_temperature_c }} °C, and {{ ctx.health.max_safe_temperature_c }} °C is the limit. This needs the data-centre team; a restart does not help.
+        {% elif ctx.cause == 'SOFTWARE_ERROR' %}
+        {{ ctx.instance.name }} is likely stuck after a software error: {{ ctx.health.xid_error_count }} driver errors (Xid) were recorded, and the hardware readings look normal. A restart usually clears this.
+        {% else %}
+        I found no fault on {{ ctx.instance.name }}: the hottest GPU is at {{ ctx.health.max_temperature_c }} °C, average utilisation is {{ ctx.health.average_utilisation_pct }} %, and there are no serious errors.
+        {% endif %}
+    hi:
+      default: |
+        {% if ctx.cause == 'HARDWARE_FAULT' %}
+        {{ ctx.instance.name }} में शायद हार्डवेयर की ख़राबी है: {{ ctx.health.ecc_uncorrected_total }} गंभीर मेमोरी एरर और {{ ctx.health.xid_error_count }} ड्राइवर एरर (Xid) दर्ज हुए हैं। हाल के जॉब के नतीजे ग़लत हो सकते हैं, और सिर्फ़ रीस्टार्ट से यह ठीक नहीं होगा।
+        {% elif ctx.cause == 'OVERHEATING' %}
+        {{ ctx.instance.name }} शायद ज़्यादा गर्मी की वजह से धीमा है: सबसे गर्म GPU {{ ctx.health.max_temperature_c }} °C पर है, जबकि सीमा {{ ctx.health.max_safe_temperature_c }} °C है। इसे डेटा सेंटर की टीम को देखना होगा; रीस्टार्ट से फ़ायदा नहीं होगा।
+        {% elif ctx.cause == 'SOFTWARE_ERROR' %}
+        {{ ctx.instance.name }} शायद किसी सॉफ़्टवेयर एरर के बाद अटक गया है: {{ ctx.health.xid_error_count }} ड्राइवर एरर (Xid) दर्ज हुए हैं और हार्डवेयर की रीडिंग सामान्य है। आम तौर पर रीस्टार्ट से यह ठीक हो जाता है।
+        {% else %}
+        {{ ctx.instance.name }} में कोई ख़राबी नहीं मिली: सबसे गर्म GPU {{ ctx.health.max_temperature_c }} °C पर है, औसत इस्तेमाल {{ ctx.health.average_utilisation_pct }} % है, और कोई गंभीर एरर नहीं है।
+        {% endif %}
+    bn:
+      default: |
+        {% if ctx.cause == 'HARDWARE_FAULT' %}
+        {{ ctx.instance.name }}-এ সম্ভবত হার্ডওয়্যারের সমস্যা আছে: {{ ctx.health.ecc_uncorrected_total }}টা গুরুতর মেমরি এরর আর {{ ctx.health.xid_error_count }}টা ড্রাইভার এরর (Xid) ধরা পড়েছে। সাম্প্রতিক জবের ফল ভুল হতে পারে, আর শুধু রিস্টার্টে এটা ঠিক হবে না।
+        {% elif ctx.cause == 'OVERHEATING' %}
+        {{ ctx.instance.name }} সম্ভবত বেশি গরমের জন্য আস্তে চলছে: সবচেয়ে গরম GPU {{ ctx.health.max_temperature_c }} °C-এ আছে, সীমা {{ ctx.health.max_safe_temperature_c }} °C। এটা ডেটা সেন্টারের টিমকে দেখতে হবে; রিস্টার্টে লাভ হবে না।
+        {% elif ctx.cause == 'SOFTWARE_ERROR' %}
+        {{ ctx.instance.name }} সম্ভবত কোনো সফটওয়্যার এররের পর আটকে গেছে: {{ ctx.health.xid_error_count }}টা ড্রাইভার এরর (Xid) ধরা পড়েছে, হার্ডওয়্যারের রিডিং স্বাভাবিক। সাধারণত রিস্টার্ট করলে এটা ঠিক হয়ে যায়।
+        {% else %}
+        {{ ctx.instance.name }}-এ কোনো সমস্যা পাওয়া যায়নি: সবচেয়ে গরম GPU {{ ctx.health.max_temperature_c }} °C-এ আছে, গড় ব্যবহার {{ ctx.health.average_utilisation_pct }} %, আর কোনো গুরুতর এরর নেই।
+        {% endif %}
+# After the fault table: the same words, with no model involved.
+verdict:
+  mode: TEMPLATE
+  text: *cause_text
+
+offer_action:
+  mode: TEMPLATE
+  text:
+    en:
+      default: |
+        {% if ctx.action == 'RESTART' %}
+        I suggest a restart. What would you like to do?
+        {% elif ctx.action == 'OPEN_TICKET' %}
+        I suggest a ticket for the data-centre team. What would you like to do?
+        {% else %}
+        I suggest that an engineer takes a look. What would you like to do?
+        {% endif %}
+    hi:
+      default: |
+        {% if ctx.action == 'RESTART' %}
+        सुझाव है कि इंस्टेंस रीस्टार्ट किया जाए। आप क्या करना चाहेंगे?
+        {% elif ctx.action == 'OPEN_TICKET' %}
+        सुझाव है कि डेटा सेंटर की टीम के लिए टिकट खोला जाए। आप क्या करना चाहेंगे?
+        {% else %}
+        सुझाव है कि कोई इंजीनियर इसे देखे। आप क्या करना चाहेंगे?
+        {% endif %}
+    bn:
+      default: |
+        {% if ctx.action == 'RESTART' %}
+        রিস্টার্ট করার পরামর্শ দেব। আপনি কী করতে চান?
+        {% elif ctx.action == 'OPEN_TICKET' %}
+        ডেটা সেন্টারের টিমের জন্য একটা টিকিট খোলার পরামর্শ দেব। আপনি কী করতে চান?
+        {% else %}
+        একজন ইঞ্জিনিয়ার দেখলে ভালো হয়। আপনি কী করতে চান?
+        {% endif %}
+action_label:
+  mode: TEMPLATE
+  text:
+    en: {default: "{{ {'RESTART': 'Restart it', 'OPEN_TICKET': 'Open a ticket', 'TALK_TO_ENGINEER': 'Talk to an engineer', 'NOTHING': 'Nothing for now'}[item] }}"}
+    hi: {default: "{{ {'RESTART': 'रीस्टार्ट करें', 'OPEN_TICKET': 'टिकट खोलें', 'TALK_TO_ENGINEER': 'इंजीनियर से बात', 'NOTHING': 'अभी कुछ नहीं'}[item] }}"}
+    bn: {default: "{{ {'RESTART': 'রিস্টার্ট করুন', 'OPEN_TICKET': 'টিকিট খুলুন', 'TALK_TO_ENGINEER': 'ইঞ্জিনিয়ারের সঙ্গে কথা', 'NOTHING': 'এখন কিছু নয়'}[item] }}"}
+
+ticket_opened:
+  mode: TEMPLATE
+  text:
+    en: {default: "Ticket {{ ctx.ticket.ticket_id }} is open for {{ ctx.instance.name }}, with what I found. The team will reply on the ticket. Please save your checkpoints in the meantime."}
+    hi: {default: "{{ ctx.instance.name }} के लिए टिकट {{ ctx.ticket.ticket_id }} खुल गया है, जाँच की जानकारी के साथ। टीम टिकट पर जवाब देगी। तब तक कृपया अपने चेकपॉइंट सेव कर लें।"}
+    bn: {default: "{{ ctx.instance.name }}-এর জন্য টিকিট {{ ctx.ticket.ticket_id }} খোলা হয়েছে, যা পাওয়া গেছে তা সহ। টিম টিকিটেই উত্তর দেবে। ততক্ষণে আপনার চেকপয়েন্ট সেভ করে রাখুন।"}
+incident:
+  mode: TEMPLATE
+  text:
+    en: {default: "{{ ctx.instance.name }} can't be reached because of an open incident in {{ ctx.incident.region }}: {{ ctx.incident.summary }} Our engineers are working on it ({{ ctx.incident.incident_id }}), and a restart would not help.{% if ctx.incident.next_update_at is defined and ctx.incident.next_update_at is not none %} Next update: {{ ctx.incident.next_update_at | datetime }}.{% endif %}"}
+    hi: {default: "{{ ctx.incident.region }} में चल रही एक समस्या की वजह से {{ ctx.instance.name }} से कनेक्ट नहीं हो पा रहा है। हमारे इंजीनियर इस पर काम कर रहे हैं ({{ ctx.incident.incident_id }}); रीस्टार्ट से फ़ायदा नहीं होगा।{% if ctx.incident.next_update_at is defined and ctx.incident.next_update_at is not none %} अगली जानकारी: {{ ctx.incident.next_update_at | datetime }}।{% endif %}"}
+    bn: {default: "{{ ctx.incident.region }}-এ একটা সমস্যা চলছে বলে {{ ctx.instance.name }}-এ কানেক্ট করা যাচ্ছে না। আমাদের ইঞ্জিনিয়াররা কাজ করছেন ({{ ctx.incident.incident_id }}); রিস্টার্টে লাভ হবে না।{% if ctx.incident.next_update_at is defined and ctx.incident.next_update_at is not none %} পরের খবর: {{ ctx.incident.next_update_at | datetime }}।{% endif %}"}
+restarting:
+  mode: TEMPLATE
+  text:
+    en: {default: "{{ ctx.instance.name }} is restarting right now. Please try again in a few minutes."}
+    hi: {default: "{{ ctx.instance.name }} अभी रीस्टार्ट हो रहा है। कृपया कुछ मिनट बाद फिर देखें।"}
+    bn: {default: "{{ ctx.instance.name }} এখন রিস্টার্ট হচ্ছে। কয়েক মিনিট পরে আবার দেখুন।"}
+
+engineer_summary:
+  mode: TEMPLATE
+  text: {en: {default: "{{ ctx.account.company }}: {{ ctx.instance.instance_id }} ({{ ctx.instance.gpu_count }} × {{ ctx.instance.gpu_type }}, {{ ctx.instance.region }}). Symptom: {{ ctx.symptom }}. Customer: {{ ctx.problem }}. {{ ctx.note }}. Chosen step: {{ ctx.chosen }}."}}
+engineers_have_it:
+  mode: TEMPLATE
+  text:
+    en: {default: "I've passed this to our GPU engineers with everything I found. They'll reply here."}
+    hi: {default: "जाँच की सारी जानकारी के साथ यह बात हमारे GPU इंजीनियरों तक पहुँचा दी गई है। वे यहीं जवाब देंगे।"}
+    bn: {default: "যা যা পাওয়া গেছে তা সহ বিষয়টা আমাদের GPU ইঞ্জিনিয়ারদের জানানো হয়েছে। তাঁরা এখানেই উত্তর দেবেন।"}
+support_summary:
+  mode: TEMPLATE
+  text: {en: {default: "{{ ctx.account.company }}: {{ ctx.instance.instance_id }} could not be checked, its health was not readable. Symptom: {{ ctx.symptom }}. Customer: {{ ctx.problem }}."}}
+support_has_it:
+  mode: TEMPLATE
+  text:
+    en: {default: "I can't read the state of {{ ctx.instance.name }} at the moment, so I've passed this to our platform team. They'll check it and reply here."}
+    hi: {default: "इस समय {{ ctx.instance.name }} की स्थिति दिखाई नहीं दे रही है, इसलिए यह बात प्लेटफ़ॉर्म टीम को दे दी गई है। वे जाँच करके यहीं जवाब देंगे।"}
+    bn: {default: "এই মুহূর্তে {{ ctx.instance.name }}-এর অবস্থা দেখা যাচ্ছে না, তাই প্ল্যাটফর্ম টিমকে জানানো হয়েছে। তাঁরা দেখে এখানেই উত্তর দেবেন।"}
+delay:
+  mode: TEMPLATE
+  text:
+    en: {default: "Sorry, this is taking longer than it should. Our team still has your request."}
+    hi: {default: "माफ़ कीजिए, इसमें ज़्यादा समय लग रहा है। आपका अनुरोध अब भी हमारी टीम के पास है।"}
+    bn: {default: "দুঃখিত, একটু বেশি সময় লাগছে। আপনার অনুরোধ এখনও আমাদের টিমের কাছে আছে।"}
+expired:
+  mode: TEMPLATE
+  text:
+    en: {default: "I've closed this check because there was no answer. Write again whenever you want to continue."}
+    hi: {default: "जवाब न मिलने पर यह जाँच बंद कर दी गई है। जब भी आगे बढ़ना हो, दोबारा लिखें।"}
+    bn: {default: "উত্তর না পাওয়ায় এই পরীক্ষাটা বন্ধ করা হয়েছে। আবার শুরু করতে চাইলে লিখুন।"}

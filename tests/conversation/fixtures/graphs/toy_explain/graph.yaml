@@ -1,0 +1,69 @@
+# Conversation-layer test graph: one yes/no question, then done.
+graph:
+  id: toy_explain
+  version: 1
+  kind: ROOT
+  title: Toy explanation
+
+intents:
+  - id: TOY_EXPLAIN
+    description: Customer wants something explained
+    examples: {en: ["explain it", "why did it go up"]}
+    buttons: [menu.toy_explain]
+    menu_label: {en: "Explain it to me", hi: "मुझे समझाइए"}
+
+requires:
+  channels: [CLI]
+
+context:
+  clear: {type: bool, source: CUSTOMER}
+
+entry: explain
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done
+  on_human_request: to_person   # this workflow allows a request for a person
+
+nodes:
+  explain:
+    type: INFORM
+    message: explanation
+    edges: {next: is_clear}
+
+  is_clear:
+    type: CONFIRM
+    prompt: is_clear
+    edges: {"yes": thanks, "no": thanks}
+
+  thanks:
+    type: RESPOND
+    message: thanks
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: EXPLAINED
+
+  to_person:
+    type: RESPOND
+    message: person
+    edges: {next: with_person}
+
+  with_person:
+    type: COMPLETE
+    outcome: PERSON
+
+responses:
+  explanation:
+    mode: TEMPLATE
+    text: {en: {default: "Here is the explanation."}}
+  is_clear:
+    mode: TEMPLATE
+    text: {en: {default: "Is that clear?"}}
+  thanks:
+    mode: TEMPLATE
+    text: {en: {default: "Glad to help."}}
+  person:
+    mode: TEMPLATE
+    text: {en: {default: "Connecting you to a person."}}

@@ -1,0 +1,70 @@
+# handoff@1: the customer asked for a person. A handmade UI fixture.
+graph:
+  id: handoff
+  version: 1
+  kind: SUBGRAPH
+  title: Talk to an engineer
+  description: Offer to keep helping once, then bring in a support engineer
+  owner: support-desk
+  connectors: []
+
+interface:
+  inputs:
+    topic: {type: string, required: false}
+  outcomes: [STAYED, WITH_ENGINEER]
+
+context: {}
+
+entry: ask_engineer
+
+nodes:
+  ask_engineer:
+    type: CONFIRM
+    description: Asked once; no answer in a day means the customer stays with the assistant
+    prompt: ask_engineer
+    prompt_ttl: 24h
+    edges: {yes: bring_engineer, no: tell_stay, timeout: done_stayed}
+
+  tell_stay:
+    type: INFORM
+    message: stay
+    edges: {next: done_stayed}
+
+  bring_engineer:
+    type: HANDOFF
+    queue: support_desk
+    reason_codes: "['ASKED_FOR_ENGINEER']"
+    summary: engineer_summary
+    customer_message: engineer_coming
+    sla: 15m
+    edges: {release: done_with_engineer, sla_breach: tell_delay}
+
+  tell_delay:
+    type: INFORM
+    message: engineer_delayed
+    edges: {next: done_with_engineer}
+
+  done_stayed:
+    type: COMPLETE
+    outcome: STAYED
+
+  done_with_engineer:
+    type: COMPLETE
+    outcome: WITH_ENGINEER
+
+responses:
+  ask_engineer:
+    mode: TEMPLATE
+    text: {en: {default: "I can check an instance, restart it or look up your usage right here. Would you rather talk to an engineer?"}}
+  stay:
+    mode: TEMPLATE
+    text: {en: {default: "Good. What can I look at for you?"}}
+  engineer_coming:
+    mode: TEMPLATE
+    text: {en: {default: "An engineer is joining this chat. Please keep it open."}}
+  engineer_summary:
+    mode: TEMPLATE
+    text: {en: {default: "The customer wants an engineer{% if input.topic is defined %} for {{ input.topic }}{% endif %}."}}
+  engineer_delayed:
+    mode: TEMPLATE
+    text: {en: {default: "All engineers are busy. You keep your place, and one will answer here."}}

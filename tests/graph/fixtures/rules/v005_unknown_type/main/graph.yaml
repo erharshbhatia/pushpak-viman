@@ -1,0 +1,19 @@
+# Rule fixture: v005_unknown_type
+graph: {id: main, version: 1, kind: ROOT, title: v005_unknown_type}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  thing: {type: nope.Thing, source: ENTERPRISE}
+entry: ask
+nodes:
+  ask:
+    type: CONFIRM
+    prompt: ask
+    edges: {yes: done, no: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}

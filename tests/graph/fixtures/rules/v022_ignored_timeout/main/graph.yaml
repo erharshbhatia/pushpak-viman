@@ -1,0 +1,18 @@
+# Rule fixture: v022_ignored_timeout (a warning: a SET ignores `timeout`; the graph stays valid)
+graph: {id: main, version: 1, kind: ROOT, title: v022_ignored_timeout}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  answer: {type: bool, source: COMPUTED}
+entry: init
+nodes:
+  init:
+    type: SET
+    timeout: 5m
+    set: {ctx.answer: true}
+    edges: {next: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}

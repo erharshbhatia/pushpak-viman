@@ -1,0 +1,102 @@
+# collect_feedback@1: one rating and, after a low one, an optional comment. Feedback is never in
+# the way: skipping, silence and a failed save all end the same.
+graph:
+  id: collect_feedback
+  version: 1
+  kind: SUBGRAPH
+  title: Collect feedback
+  description: Ask for a rating, and after a low one what went wrong, then save it
+  owner: customer-support
+  connectors: [gpucloud]
+
+interface:
+  inputs:
+    topic:      {type: string}
+    account_id: {type: string, required: false}
+  outcomes: [DONE]
+
+params:
+  answer_within: 12h
+
+context:
+  rating:  {type: "enum[1, 2, 3, 4, 5]",    source: CUSTOMER}
+  comment: {type: string,                   source: CUSTOMER, pii: true, describe: "what could have gone better"}
+  saved:   {type: gpucloud.FeedbackSaved,   source: ENTERPRISE}
+
+entry: ask_rating
+
+nodes:
+  ask_rating:
+    type: CHOOSE
+    prompt: ask_rating
+    choices: ["1", "2", "3", "4", "5"]
+    choice_labels: rating_label
+    extra_options: [{id: skip, label: skip}]
+    prompt_ttl: params.answer_within
+    save_as: ctx.rating
+    edges: {choice.1: ask_comment, choice.2: ask_comment, next: save_rating, option.skip: done, timeout: done}
+
+  ask_comment:
+    type: COLLECT
+    prompt: ask_comment
+    slot: {name: comment, type: string, extract: none, validate: "size(value) > 0 && size(value) <= 1000"}
+    accept: [text]
+    max_attempts: 1
+    prompt_ttl: params.answer_within
+    save_as: ctx.comment
+    edges: {next: save_comment, exhausted: save_rating, timeout: save_rating}
+
+  save_comment:
+    type: ACT
+    tool: feedback.submit
+    input: {account_id: input.account_id, topic: input.topic, rating: "int(ctx.rating)", comment: ctx.comment}
+    idempotency_key: "traversal.id + ':feedback:' + input.topic"
+    save_as: ctx.saved
+    edges: {confirmed: thank, failed: thank, unknown: thank}
+
+  save_rating:
+    type: ACT
+    tool: feedback.submit
+    input: {account_id: input.account_id, topic: input.topic, rating: "int(ctx.rating)"}
+    idempotency_key: "traversal.id + ':feedback:' + input.topic"
+    save_as: ctx.saved
+    edges: {confirmed: thank, failed: thank, unknown: thank}
+
+  thank:
+    type: INFORM
+    message: thanks
+    edges: {next: done}
+
+  done: {type: COMPLETE, outcome: DONE}
+
+responses:
+  ask_rating:
+    mode: TEMPLATE
+    text:
+      en: {default: "How did I do, from 1 (poor) to 5 (excellent)?"}
+      hi: {default: "मेरी मदद कैसी रही, 1 (ख़राब) से 5 (बहुत अच्छी) तक?"}
+      bn: {default: "আমার সাহায্য কেমন ছিল, 1 (খারাপ) থেকে 5 (খুব ভালো)?"}
+  rating_label:
+    mode: TEMPLATE
+    text:
+      en: {default: "{{ {'1': '1 (poor)', '5': '5 (excellent)'}[item] | default(item) }}"}
+      hi: {default: "{{ {'1': '1 (ख़राब)', '5': '5 (बहुत अच्छी)'}[item] | default(item) }}"}
+      bn: {default: "{{ {'1': '1 (খারাপ)', '5': '5 (খুব ভালো)'}[item] | default(item) }}"}
+  skip:
+    mode: TEMPLATE
+    text:
+      en: {default: "Skip"}
+      hi: {default: "छोड़ें"}
+      bn: {default: "বাদ দিন"}
+  ask_comment:
+    mode: TEMPLATE
+    text:
+      en: {default: "I'm sorry about that. What could have gone better?"}
+      hi: {default: "इसके लिए खेद है। क्या बेहतर हो सकता था?"}
+      bn: {default: "এর জন্য দুঃখিত। কী আরও ভালো হতে পারত?"}
+  thanks:
+    mode: TEMPLATE
+    text:
+      en: {default: "Thank you for telling us."}
+      hi: {default: "बताने के लिए धन्यवाद।"}
+      bn: {default: "জানানোর জন্য ধন্যবাদ।"}

@@ -1,0 +1,43 @@
+# Typed-consent test graph: a confirmation whose "yes" runs
+# a write (`engine.contact.link_customer`, requires_confirmation), so it gates a write.
+graph: {id: toy_send, version: 1, kind: ROOT, title: Toy send}
+intents:
+  - id: TOY_SEND
+    description: Customer wants a reference linked
+    examples: {en: ["link the reference"]}
+    buttons: [menu.toy_send]
+requires: {channels: [CLI]}
+types:
+  LinkResult:
+    fields:
+      linked: {type: bool}
+context:
+  link: {type: local.LinkResult, source: ENTERPRISE}
+entry: confirm_send
+defaults: {prompt_ttl: 1h, on_prompt_expired: done}
+nodes:
+  confirm_send:
+    type: CONFIRM
+    prompt: confirm_send
+    edges: {"yes": link, "no": declined}
+  link:
+    type: ACT
+    tool: engine.contact.link_customer
+    requires_confirmation: true
+    input: {contact: conversation.contact.id, customer_ref: "'ref:4321'"}
+    idempotency_key: "conversation.contact.id + ':4321'"
+    save_as: ctx.link
+    edges: {confirmed: sent, failed: done, unknown: done}
+  sent:
+    type: RESPOND
+    message: sent
+    edges: {next: done}
+  declined:
+    type: RESPOND
+    message: declined
+    edges: {next: done}
+  done: {type: COMPLETE, outcome: DONE}
+responses:
+  confirm_send: {mode: TEMPLATE, text: {en: {default: "Shall I link reference 4321?"}}}
+  sent: {mode: TEMPLATE, text: {en: {default: "Linked."}}}
+  declined: {mode: TEMPLATE, text: {en: {default: "Okay, not linked."}}}

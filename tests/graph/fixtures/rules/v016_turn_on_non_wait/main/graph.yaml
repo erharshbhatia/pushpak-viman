@@ -1,0 +1,17 @@
+# Rule fixture: v016_turn_on_non_wait
+graph: {id: main, version: 1, kind: ROOT, title: v016_turn_on_non_wait}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+entry: tell
+nodes:
+  tell:
+    type: INFORM
+    message: ask
+    edges: {next: done, turn: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}

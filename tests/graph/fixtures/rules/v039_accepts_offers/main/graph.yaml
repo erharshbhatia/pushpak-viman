@@ -1,0 +1,21 @@
+# Rule fixture: v039_accepts_offers (the name is not a vocabulary entry)
+graph: {id: main, version: 1, kind: ROOT, title: v039_accepts_offers}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+context:
+  name: {type: string, source: CUSTOMER}
+accepts:
+  name: {}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+entry: ask
+nodes:
+  ask:
+    type: CONFIRM
+    prompt: ask
+    edges: {yes: done, no: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}

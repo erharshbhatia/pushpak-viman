@@ -1,0 +1,67 @@
+# An AGENT node that investigates with two READ tools, then a question: the run pauses and
+# resumes after the agent's visit.
+graph:
+  id: depot_check
+  version: 1
+  kind: ROOT
+  title: Depot check
+  connectors: [depot]
+
+intents:
+  - {id: depot_check, description: Ask why an item does not move, examples: {en: ["where is my item"]}}
+
+defaults: {prompt_ttl: 24h, on_prompt_expired: unresolved}
+
+params: {item_id: i-1}
+
+types:
+  EvidenceRef:
+    fields:
+      tool_call_id: {type: string}
+      shows:        {type: string}
+  Finding:
+    fields:
+      cause:    {type: string}
+      evidence: {type: "list<local.EvidenceRef>"}
+
+context:
+  item:    {type: string,        source: COMPUTED}
+  finding: {type: local.Finding, source: MODEL}
+
+entry: pick
+
+nodes:
+  pick:
+    type: SET
+    set: {ctx.item: params.item_id}
+    edges: {next: investigate}
+
+  investigate:
+    type: AGENT
+    goal: why_stuck
+    input: {item: ctx.item}
+    tools: [depot.get_item, depot.events]
+    timeout: 20s
+    max_iterations: 4
+    token_budget: 1000
+    output:
+      cause:    {type: string}
+      evidence: {type: "list<local.EvidenceRef>"}
+    save_as: ctx.finding
+    edges: {next: ask_ok, error: unresolved}
+
+  ask_ok:
+    type: CONFIRM
+    prompt: found
+    edges: {yes: resolved, no: unresolved}
+
+  resolved:   {type: COMPLETE, outcome: RESOLVED}
+  unresolved: {type: COMPLETE, outcome: UNRESOLVED}
+
+prompts:
+  why_stuck: Find out why the item does not move.
+
+responses:
+  found:
+    mode: TEMPLATE
+    text: {en: {default: "Cause: {{ ctx.finding.cause }}. Does that help?"}}

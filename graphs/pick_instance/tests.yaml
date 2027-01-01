@@ -1,0 +1,51 @@
+# Buttons, and typed answers given as the reading the model would make, so no scenario needs a
+# model.
+scenarios:
+  - id: P1
+    title: The account's only instance is taken without a question
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {account_id: "AK-1001"}
+    script:
+      - expect: {status: COMPLETED}
+    assert: {outcome: PICKED, visited: [pick_instance/take_only]}
+
+  - id: P2
+    title: Two instances; the customer picks one
+    fixture: multi_instance
+    contact: {channel: CLI, mobile: "5550100006"}
+    input: {account_id: "AK-1006"}
+    script:
+      - expect: {status: AWAITING_INPUT, cursor: pick_instance/ask_instance, says: ["Which instance"]}
+      - user: {button: gpu-ara-02}
+      - expect: {status: COMPLETED}
+    assert: {outcome: PICKED}
+
+  - id: P3
+    title: An instance named earlier in the chat is not asked for again
+    fixture: multi_instance
+    contact: {channel: CLI, mobile: "5550100006"}
+    input: {account_id: "AK-1006", wanted: "gpu-ara-02"}
+    script:
+      - expect: {status: COMPLETED}
+    assert: {outcome: PICKED, visited: [pick_instance/take_wanted]}
+
+  - id: P4
+    title: An instance of another account is never swapped for the customer's only one
+    fixture: all
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {account_id: "AK-1001", wanted: "gpu-ara-02"}
+    script:
+      - expect: {status: AWAITING_INPUT, cursor: pick_instance/ask_instance, says: ["can't find that instance"], never_says: ["llm-finetune"]}
+      - user: {button: gpu-nil-01}
+      - expect: {status: COMPLETED}
+    assert: {outcome: PICKED}
+
+  - id: P5
+    title: An instance named by its name
+    fixture: multi_instance
+    contact: {channel: CLI, mobile: "5550100006"}
+    input: {account_id: "AK-1006", wanted: "llm-finetune"}
+    script:
+      - expect: {status: COMPLETED}
+    assert: {outcome: PICKED, visited: [pick_instance/take_wanted]}

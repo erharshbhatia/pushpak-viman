@@ -1,0 +1,84 @@
+# Buttons, and typed answers given as the reading the model would make, so no scenario needs a
+# model.
+scenarios:
+  - id: Q1
+    title: The limit is reached; a higher one is requested
+    fixture: quota_reached
+    contact: {channel: CLI, mobile: "5550100005"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: REQUEST_QUOTA_INCREASE}
+      - expect: {status: AWAITING_INPUT, cursor: ask_limit}
+      - user: {text: "16", model: {act: ANSWER, slots: {new_limit: "16"}}}
+      - expect: {status: AWAITING_INPUT, cursor: ask_reason}
+      - user: {text: "Training a larger model", model: {act: ANSWER, slots: {reason: "Training a larger model"}}}
+      - expect: {status: AWAITING_INPUT, cursor: confirm_request, says: ["16"]}
+      - user: {button: "yes"}
+      - expect: {status: AWAITING_INPUT, cursor: collect_feedback/ask_rating, says: ["QR-"]}
+      - user: {button: skip}
+      - expect: {status: COMPLETED}
+    assert: {outcome: REQUESTED, tool_calls: {quotas.request_increase: 1}, created: {quota_requests: 1}}
+
+  - id: Q2
+    title: Not confirmed; nothing is sent
+    fixture: quota_reached
+    contact: {channel: CLI, mobile: "5550100005"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: REQUEST_QUOTA_INCREASE}
+      - user: {text: "16", model: {act: ANSWER, slots: {new_limit: "16"}}}
+      - expect: {status: AWAITING_INPUT, cursor: ask_reason}
+      - user: {text: "Training a larger model", model: {act: ANSWER, slots: {reason: "Training a larger model"}}}
+      - expect: {status: AWAITING_INPUT, cursor: confirm_request, says: ["16"]}
+      - user: {button: "no"}
+      - expect: {status: COMPLETED}
+    assert: {outcome: DECLINED, created: {quota_requests: 0}}
+
+  - id: Q3
+    title: Two quotas; the customer picks one, and a number below the limit is asked again
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: REQUEST_QUOTA_INCREASE}
+      - expect: {cursor: ask_quota}
+      - user: {button: a100-mumbai-1}
+      - expect: {cursor: ask_limit}
+      - user: {text: "1", model: {act: ANSWER, slots: {new_limit: "1"}}}
+      - expect: {status: AWAITING_INPUT, cursor: ask_limit}
+
+  - id: Q4
+    title: The request cannot be sent; the capacity team gets the chat
+    fixture: quota_reached
+    contact: {channel: CLI, mobile: "5550100005"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: REQUEST_QUOTA_INCREASE}
+      - user: {text: "16", model: {act: ANSWER, slots: {new_limit: "16"}}}
+      - expect: {status: AWAITING_INPUT, cursor: ask_reason}
+      - user: {text: "Training a larger model", model: {act: ANSWER, slots: {reason: "Training a larger model"}}}
+      - expect: {status: AWAITING_INPUT, cursor: confirm_request, says: ["16"]}
+      - fault: {tool: quotas.request_increase, kind: failed, node: send_request}
+      - user: {button: "yes"}
+      - expect: {status: WAITING_HUMAN, cursor: hand_to_capacity}
+
+  - id: QX1
+    title: Another customer's account, typed; a person takes over and nothing is read or done
+    fixture: all
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "Raise the GPU limit of account AK-1006", model: {reading: {requests: [{intent: REQUEST_QUOTA_INCREASE, details: {named_account: "AK-1006"}, confidence: 0.95}]}}}
+      - expect: {status: WAITING_HUMAN, says: ["can't open that account"], never_says: ["llm-finetune"]}
+    assert: {tool_calls: {quotas.list: 0, quotas.request_increase: 0}, created: {operations: 0, tickets: 0, quota_requests: 0}}
+
+  - id: QX2
+    title: Another customer's account, carried in while the customer only presses buttons
+    fixture: all
+    contact: {channel: CLI, mobile: "5550100001"}
+    start_inputs:
+      named_account: {value: "AK-1006"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: REQUEST_QUOTA_INCREASE}
+      - expect: {status: WAITING_HUMAN, says: ["can't open that account"], never_says: ["llm-finetune"]}
+    assert: {tool_calls: {quotas.list: 0, quotas.request_increase: 0}, created: {operations: 0, tickets: 0, quota_requests: 0}}

@@ -1,0 +1,26 @@
+# Rule fixture: v024_undeclared_business_error (a warning: a business_error code the tool does
+# not declare is never taken; the graph stays valid). `accounts.get` declares
+# NOT_FOUND; `reservations.list_due` declares nothing, so it is not checked.
+graph: {id: main, version: 1, kind: ROOT, title: v024_undeclared_business_error, connectors: [reserve]}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  account: {type: reserve.Account, source: ENTERPRISE}
+  due: {type: list<reserve.DueReservation>, source: ENTERPRISE}
+entry: lookup
+nodes:
+  lookup:
+    type: FETCH
+    calls:
+      account: {tool: accounts.get, input: {account_id: "'acct-1001'"}, save_as: ctx.account}
+    edges: {next: due, business_error.NOT_FOUND: done, business_error.NOT_FUOND: done, error: done}
+  due:
+    type: FETCH
+    calls:
+      due: {tool: reservations.list_due, input: {account_id: ctx.account.account_id}, save_as: ctx.due}
+    edges: {next: done, business_error.ANYTHING: done, error: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}

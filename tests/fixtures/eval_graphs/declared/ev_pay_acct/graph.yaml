@@ -1,0 +1,116 @@
+# Eval fixture: a payment for an account. The account question confirms a carried
+# value instead of skipping it (money moves), the account is confirmed for the
+# conversation, and the workflow allows a request for a person.
+graph:
+  id: ev_pay_acct
+  version: 1
+  kind: ROOT
+  title: Pay for an account
+
+intents:
+  - id: EV_PAY
+    description: The customer wants to make a payment for an account
+    examples: {en: ["I want to pay"]}
+    buttons: [menu.ev_pay_acct]
+
+requires:
+  channels: [CLI]
+
+accepts:
+  account_ref: {}
+
+types:
+  LinkResult:
+    fields:
+      linked: {type: bool}
+
+context:
+  account_ref: {type: string, source: CUSTOMER}
+  method:      {type: "enum[UPI, CARD, NETBANKING]", source: CUSTOMER}
+  link:        {type: local.LinkResult, source: ENTERPRISE}
+
+entry: ask_account
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done_unpaid
+  on_human_request: to_person
+
+nodes:
+  ask_account:
+    type: COLLECT
+    prompt: ask_account
+    slot: {name: account_ref, type: string, extract: auto, pattern: "\\d{8}"}
+    max_attempts: 3
+    save_as: ctx.account_ref
+    when_known: {mode: confirm, confirm_prompt: keep_account}
+    edges: {next: link_account, exhausted: done_unpaid}
+
+  link_account:
+    type: ACT
+    tool: engine.contact.link_customer
+    input: {contact: conversation.contact.id, customer_ref: "'evalacct:' + ctx.account_ref"}
+    idempotency_key: "conversation.contact.id + ':evalacct:' + ctx.account_ref"
+    save_as: ctx.link
+    edges: {confirmed: pick_method, failed: pick_method, unknown: pick_method}
+
+  pick_method:
+    type: CHOOSE
+    prompt: pick_method
+    choices: [UPI, CARD, NETBANKING]
+    choice_labels: method_label
+    save_as: ctx.method
+    edges: {next: confirm}
+
+  confirm:
+    type: CONFIRM
+    prompt: confirm
+    edges: {"yes": paid, "no": done_unpaid}
+
+  paid:
+    type: INFORM
+    message: paid
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: PAID
+
+  done_unpaid:
+    type: COMPLETE
+    outcome: NOT_PAID
+
+  to_person:
+    type: HANDOFF
+    queue: support
+    reason_codes: "['CUSTOMER_REQUEST']"
+    summary: handoff_summary
+    customer_message: connecting
+    sla: 1h
+    edges: {release: done_unpaid, sla_breach: done_unpaid}
+
+responses:
+  ask_account:
+    mode: TEMPLATE
+    text: {en: {default: "What is your 8-digit account number?"}}
+  keep_account:
+    mode: TEMPLATE
+    text: {en: {default: "Pay for account {{ ctx.account_ref }}?"}}
+  pick_method:
+    mode: TEMPLATE
+    text: {en: {default: "How would you like to pay?"}}
+  method_label:
+    mode: TEMPLATE
+    text: {en: {default: "{% if item == 'UPI' %}UPI{% elif item == 'CARD' %}Card{% else %}Net banking{% endif %}"}}
+  confirm:
+    mode: TEMPLATE
+    text: {en: {default: "Pay 500 now for account {{ ctx.account_ref }} with {{ ctx.method }}?"}}
+  paid:
+    mode: TEMPLATE
+    text: {en: {default: "Done. The payment of 500 is sent."}}
+  handoff_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Customer asked for a person while paying."}}
+  connecting:
+    mode: TEMPLATE
+    text: {en: {default: "A person from our team will reply here."}}

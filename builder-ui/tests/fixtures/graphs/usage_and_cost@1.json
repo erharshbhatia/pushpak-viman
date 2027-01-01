@@ -1,0 +1,424 @@
+{
+  "graph_id": "usage_and_cost",
+  "version": 1,
+  "kind": "ROOT",
+  "spec": {
+    "graph": {
+      "id": "usage_and_cost",
+      "version": 1,
+      "kind": "ROOT",
+      "title": "Usage and cost",
+      "description": "Show GPU hours and cost for this month or last month, and point out idle GPUs",
+      "owner": "customer-accounts",
+      "connectors": [
+        "gpucloud"
+      ]
+    },
+    "intents": [
+      {
+        "id": "USAGE_AND_COST",
+        "description": "Customer asks how many GPU hours they used or what they cost",
+        "examples": {
+          "en": [
+            "how many GPU hours did I use",
+            "what did we spend last month",
+            "show my usage",
+            "why is this month so expensive"
+          ]
+        },
+        "buttons": [
+          "menu.usage"
+        ]
+      }
+    ],
+    "interface": null,
+    "requires": {
+      "assurance": null,
+      "channels": [
+        "WEB",
+        "WHATSAPP",
+        "CLI"
+      ]
+    },
+    "params": {
+      "idle_share_pct": 20,
+      "max_looks": 4
+    },
+    "types": {},
+    "context": {
+      "account": {
+        "type": "gpucloud.Account",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "period": {
+        "type": "enum[CURRENT_MONTH, LAST_MONTH]",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "usage": {
+        "type": "gpucloud.UsageSummary",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "looks": {
+        "type": "int",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      }
+    },
+    "entry": "find_customer",
+    "defaults": {
+      "prompt_ttl": "12h",
+      "on_prompt_expired": "done_expired"
+    },
+    "nodes": {
+      "find_customer": {
+        "edges": {
+          "FOUND": "first_look",
+          "NOT_FOUND": "done_no_account"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "find_account@1",
+        "input": {
+          "purpose": "'USAGE'"
+        },
+        "save_as": "ctx"
+      },
+      "first_look": {
+        "edges": {
+          "next": "ask_period"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.looks": 1
+        }
+      },
+      "ask_period": {
+        "edges": {
+          "next": "load_usage"
+        },
+        "type": "CHOOSE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_period",
+        "prompt_ttl": null,
+        "options": null,
+        "option_id": null,
+        "option_label": null,
+        "extra_options": [],
+        "choices": [
+          "CURRENT_MONTH",
+          "LAST_MONTH"
+        ],
+        "choice_labels": "period_label",
+        "first": null,
+        "save_as": "ctx.period"
+      },
+      "load_usage": {
+        "edges": {
+          "next": "any_usage",
+          "business_error.NOT_FOUND": "tell_no_usage",
+          "error": "handoff_no_usage"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "usage": {
+            "tool": "billing.get_usage_summary",
+            "input": {
+              "account_id": "ctx.account.account_id",
+              "period": "ctx.period"
+            },
+            "save_as": "ctx.usage",
+            "optional": false
+          }
+        },
+        "deadline": null
+      },
+      "any_usage": {
+        "edges": {
+          "next": [
+            {
+              "when": "count(ctx.usage.lines) == 0",
+              "to": "tell_no_usage"
+            },
+            {
+              "when": null,
+              "to": "tell_usage"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "tell_no_usage": {
+        "edges": {
+          "next": "another_period"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "no_usage"
+      },
+      "tell_usage": {
+        "edges": {
+          "next": "tell_idle"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "usage"
+      },
+      "tell_idle": {
+        "edges": {
+          "next": "another_period",
+          "skip": "another_period"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": "ctx.usage.idle_gpu_hours * 100 > ctx.usage.gpu_hours * params.idle_share_pct",
+        "message": "idle"
+      },
+      "another_period": {
+        "edges": {
+          "yes": "looks_left",
+          "no": "ask_feedback",
+          "timeout": "done"
+        },
+        "type": "CONFIRM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "another_period",
+        "prompt_ttl": null
+      },
+      "looks_left": {
+        "edges": {
+          "next": [
+            {
+              "when": "ctx.looks >= params.max_looks",
+              "to": "ask_feedback"
+            },
+            {
+              "when": null,
+              "to": "count_look"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "count_look": {
+        "edges": {
+          "next": "ask_period"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.looks": "ctx.looks + 1"
+        }
+      },
+      "ask_feedback": {
+        "edges": {
+          "DONE": "done"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "collect_feedback@1",
+        "input": {
+          "topic": "'USAGE'",
+          "account_id": "ctx.account.account_id"
+        },
+        "save_as": null
+      },
+      "handoff_no_usage": {
+        "edges": {
+          "release": "done_with_person",
+          "sla_breach": "done_with_person"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "customer_accounts",
+        "reason_codes": "['USAGE_UNAVAILABLE']",
+        "summary": "no_usage_summary",
+        "customer_message": "no_usage_customer",
+        "sla": "1h"
+      },
+      "done": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "SHOWN",
+        "output": {}
+      },
+      "done_with_person": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "WITH_PERSON",
+        "output": {}
+      },
+      "done_no_account": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "NO_ACCOUNT",
+        "output": {}
+      },
+      "done_expired": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "EXPIRED",
+        "output": {}
+      }
+    },
+    "policies": {},
+    "responses": {
+      "ask_period": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Which month do you want to see?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "period_label": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ {'CURRENT_MONTH': 'This month so far', 'LAST_MONTH': 'Last month'}[item] }}"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "usage": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ ctx.usage.period_start | date }} to {{ ctx.usage.period_end | date }}: {{ ctx.usage.gpu_hours }} GPU hours, {{ ctx.usage.total_cost }} {{ ctx.usage.currency }}.\n{% for line in ctx.usage.lines %}{{ line.gpu_type }}: {{ line.gpu_hours }} h, {{ line.cost }} {{ ctx.usage.currency }}\n{% endfor %}\n"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "no_usage": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "There is no GPU use in that month."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "idle": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ ctx.usage.idle_gpu_hours }} of those hours were idle. Stopping unused instances would lower the cost."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "another_period": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Do you want to see the other month too?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "no_usage_customer": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I can't open your usage at the moment. Someone from the accounts team will send it to you here."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "no_usage_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Usage unavailable for {{ ctx.account.account_id }}, {{ ctx.period }}."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {}
+  },
+  "layout": null
+}

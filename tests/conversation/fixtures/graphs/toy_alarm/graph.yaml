@@ -1,0 +1,47 @@
+# Conversation-layer test graph: what the safety screen starts.
+graph:
+  id: toy_alarm
+  version: 1
+  kind: ROOT
+  title: Toy emergency
+
+intents:
+  - id: TOY_ALARM
+    description: Danger
+    examples: {en: ["fire"]}
+
+requires:
+  channels: [CLI]
+
+context:
+  safe: {type: bool, source: CUSTOMER}
+
+entry: advise
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done
+
+nodes:
+  advise:
+    type: INFORM
+    message: advice
+    edges: {next: are_you_safe}
+
+  are_you_safe:
+    type: CONFIRM
+    prompt: are_you_safe
+    prompt_ttl: 1h
+    edges: {"yes": done, "no": done, timeout: done}
+
+  done:
+    type: COMPLETE
+    outcome: HANDLED
+
+responses:
+  advice:
+    mode: TEMPLATE
+    text: {en: {default: "Stay away from the rack and leave the room if it is safe."}}
+  are_you_safe:
+    mode: TEMPLATE
+    text: {en: {default: "Are you safe now?"}}

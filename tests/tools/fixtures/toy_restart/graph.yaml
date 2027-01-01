@@ -1,0 +1,62 @@
+# Toy graph: read in parallel, write once through the ACT protocol, against the in-process
+# mock API. Crash and timeout tests drive it.
+graph:
+  id: toy_restart
+  version: 1
+  kind: ROOT
+  title: Toy restart
+  description: Look up an account and an instance, then restart the instance once
+  owner: engine-team
+  connectors: [gpucloud]
+
+intents:
+  - id: toy_restart
+    description: Restart a toy instance
+    examples: {en: ["restart the toy instance"]}
+
+defaults:
+  prompt_ttl: 24h
+  on_prompt_expired: not_requested
+
+context:
+  account:   {type: gpucloud.Account,           source: ENTERPRISE}
+  health:    {type: gpucloud.InstanceHealth,    source: ENTERPRISE}
+  operation: {type: gpucloud.InstanceOperation, source: ENTERPRISE}
+
+entry: lookup
+
+nodes:
+  lookup:
+    type: FETCH
+    calls:
+      account: {tool: accounts.find, input: {identifier: "'AK-1001'"}, save_as: ctx.account}
+      health:
+        tool: instances.get_health
+        input: {account_id: "'AK-1001'", instance_id: "'gpu-nil-01'"}
+        save_as: ctx.health
+    deadline: 500ms
+    edges: {next: restart, business_error.NOT_FOUND: not_requested, error: not_requested}
+
+  restart:
+    type: ACT
+    tool: instances.restart
+    input:
+      account_id: ctx.account.account_id
+      instance_id: ctx.health.instance_id
+      reason: "'Toy restart'"
+    idempotency_key: "ctx.account.account_id + ':toy:' + string(traversal.id)"
+    save_as: ctx.operation
+    timeout: 300ms
+    edges: {confirmed: requested, failed: not_requested, unknown: unknown}
+
+  requested:
+    type: COMPLETE
+    outcome: REQUESTED
+
+  not_requested:
+    type: COMPLETE
+    outcome: NOT_REQUESTED
+
+  unknown:
+    type: COMPLETE
+    outcome: UNKNOWN

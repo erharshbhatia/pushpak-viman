@@ -1,0 +1,25 @@
+# Rule fixture: v018_detour_enters_other_wait
+graph: {id: main, version: 1, kind: ROOT, title: v018_detour_enters_other_wait}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+entry: pause
+nodes:
+  pause:
+    type: WAIT_TIMER
+    duration: 5m
+    edges: {next: done, turn: tell}
+  tell:
+    type: INFORM
+    message: ask
+    edges: {next: other_pause}
+  other_pause:
+    type: WAIT_TIMER
+    duration: 1m
+    edges: {next: pause}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}

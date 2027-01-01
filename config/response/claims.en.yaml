@@ -1,0 +1,50 @@
+# Claims that something is finished. When a model words a reply and uses one of these phrases,
+# the phrase must be backed by a CONFIRMED call of a listed operation (a glob on the
+# operation name), with the listed values in its result when `result` is given.
+# Without that, the response's fixed fallback text is sent instead.
+language: en
+claims:
+  - id: restarted
+    phrases:
+      - restarted
+      - restart is complete
+      - restart completed
+      - restart finished
+      - restart was successful
+      - back online
+    confirmed_by:
+      - operation: instances.get_operation
+        result: {status: [SUCCEEDED]}
+  - id: restart_requested
+    phrases:
+      - restart has started
+      - restart started
+      - restart requested
+    confirmed_by:
+      - operation: instances.restart
+  - id: ticket_opened
+    phrases:
+      - ticket opened
+      - ticket created
+      - opened a ticket
+      - created a ticket
+      - ticket raised
+    confirmed_by:
+      - operation: tickets.create
+  - id: quota_requested
+    phrases:
+      - request sent
+      - request submitted
+      - quota request created
+    confirmed_by:
+      - operation: quotas.request_increase
+  - id: quota_raised
+    phrases:
+      - quota increased
+      - quota raised
+      - limit increased
+      - limit raised
+      - increase approved
+    confirmed_by:
+      - operation: quotas.request_increase
+        result: {status: [APPROVED]}

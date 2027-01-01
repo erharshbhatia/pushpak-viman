@@ -1,0 +1,12 @@
+# Local hooks only. Install with `make hooks`.
+# Runs every gate in `make check` (ruff, mypy --strict, import-linter, domain-word guard,
+# alembic check, non-model tests). Needs `make up && make migrate` for `alembic check`.
+repos:
+  - repo: local
+    hooks:
+      - id: make-check
+        name: make check (all gates except model tests)
+        entry: make check
+        language: system
+        pass_filenames: false
+        always_run: true

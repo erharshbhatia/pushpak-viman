@@ -1,0 +1,46 @@
+id: healthy
+summary: One healthy A100 instance
+description: >-
+  Nothing is wrong. The GPUs are busy and cool.
+covers:
+  intents: [DIAGNOSE_GPU_ISSUE, RESTART_INSTANCE, USAGE_AND_COST]
+  tools:
+    - accounts.find
+    - instances.list
+    - instances.get_health
+    - instances.restart
+    - billing.get_usage_summary
+    - quotas.list
+    - capacity.list
+customers:
+  - account:
+      account_id: AK-1001
+      company: Nilgiri Vision Labs
+      contact_name: Asha Verma
+      email: asha.verma@example.com
+      phone: "5550100001"
+      plan: BUSINESS
+    instances:
+      - instance_id: gpu-nil-01
+        name: vision-train
+        gpu_type: A100
+        region: mumbai-1
+        status: RUNNING
+        gpus:
+          - {index: 0, utilisation_pct: 82, memory_used_pct: 71, temperature_c: 64, thermal_throttling: false, ecc_corrected: 2, ecc_uncorrected: 0}
+          - {index: 1, utilisation_pct: 79, memory_used_pct: 70, temperature_c: 63, thermal_throttling: false, ecc_corrected: 0, ecc_uncorrected: 0}
+        events:
+          - {severity: INFO, kind: STARTED, message: "The instance started.", minutes_ago: 4300}
+        restart_clears_errors: true
+    usage:
+      CURRENT_MONTH:
+        idle_gpu_hours: "12.0"
+        lines:
+          - {gpu_type: A100, gpu_hours: "410.0", hourly_rate: "140.00"}
+      LAST_MONTH:
+        idle_gpu_hours: "20.0"
+        lines:
+          - {gpu_type: A100, gpu_hours: "690.0", hourly_rate: "140.00"}
+    quotas:
+      - {quota_id: a100-mumbai-1, gpu_type: A100, region: mumbai-1, limit: 4, in_use: 2}
+      - {quota_id: h100-mumbai-1, gpu_type: H100, region: mumbai-1, limit: 2, in_use: 0}

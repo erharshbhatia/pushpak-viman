@@ -1,0 +1,81 @@
+# Eval fixture: book a visit; a choice of day, then a confirmation.
+graph:
+  id: ev_book
+  version: 1
+  kind: ROOT
+  title: Book a visit
+
+intents:
+  - id: EV_BOOK
+    description: The customer wants to book a visit or an appointment
+    examples: {en: ["book a visit", "I need an appointment"]}
+    buttons: [menu.ev_book]
+
+requires:
+  channels: [CLI]
+
+context:
+  day: {type: "enum[MON, TUE, WED]", source: CUSTOMER}
+
+entry: pick_day
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: expired
+
+nodes:
+  pick_day:
+    type: CHOOSE
+    prompt: pick_day
+    choices: [MON, TUE, WED]
+    choice_labels: day_label
+    save_as: ctx.day
+    edges: {next: confirm_visit}
+
+  confirm_visit:
+    type: CONFIRM
+    prompt: confirm_visit
+    edges: {"yes": booked, "no": not_booked}
+
+  booked:
+    type: INFORM
+    message: booked
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: BOOKED
+
+  not_booked:
+    type: INFORM
+    message: not_booked
+    edges: {next: closed}
+
+  closed:
+    type: COMPLETE
+    outcome: NOT_BOOKED
+
+  expired:
+    type: INFORM
+    message: expired
+    edges: {next: closed}
+
+responses:
+  pick_day:
+    mode: TEMPLATE
+    text: {en: {default: "Which day suits you?"}}
+  day_label:
+    mode: TEMPLATE
+    text: {en: {default: "{% if item == 'MON' %}Monday{% elif item == 'TUE' %}Tuesday{% else %}Wednesday{% endif %}"}}
+  confirm_visit:
+    mode: TEMPLATE
+    text: {en: {default: "Shall I book the visit for {{ ctx.day }}?"}}
+  booked:
+    mode: TEMPLATE
+    text: {en: {default: "Your visit is booked."}}
+  not_booked:
+    mode: TEMPLATE
+    text: {en: {default: "Okay, no visit was booked."}}
+  expired:
+    mode: TEMPLATE
+    text: {en: {default: "I closed this booking because there was no reply."}}

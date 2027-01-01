@@ -1,0 +1,24 @@
+# Held-lines test graph: says something, then asks a question that
+# expires soon with a line of its own, so its expiry line is held while a front request runs.
+# Test-only names; no tenant concept.
+graph: {id: toy_remind, version: 1, kind: ROOT, title: Toy reminder}
+intents:
+  - id: TOY_REMIND
+    description: Customer wants a reminder
+    examples: {en: ["remind me"]}
+    buttons: [menu.toy_remind]
+requires: {channels: [CLI]}
+defaults: {prompt_ttl: 10m, on_prompt_expired: closed}
+entry: tell
+nodes:
+  tell: {type: RESPOND, message: reminder, edges: {next: another}}
+  another:
+    type: CONFIRM
+    prompt: another
+    edges: {"yes": done, "no": done}
+  closed: {type: RESPOND, message: closed, edges: {next: done}}
+  done: {type: COMPLETE, outcome: REMINDED}
+responses:
+  reminder: {mode: TEMPLATE, text: {en: {default: "Here is your reminder."}}}
+  another: {mode: TEMPLATE, text: {en: {default: "Want another reminder?"}}}
+  closed: {mode: TEMPLATE, text: {en: {default: "I closed the reminder as there was no reply."}}}

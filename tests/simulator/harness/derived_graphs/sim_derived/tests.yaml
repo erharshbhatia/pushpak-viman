@@ -1,0 +1,20 @@
+# Harness test for derived correlation: the action has no `correlate`; the signed callback still reaches
+# the keyed wait. Buttons only, so no turn needs a model.
+scenarios:
+  - id: S1
+    title: Menu → intent button → restart → derived link → signed callback
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: SIM_DERIVED}
+      - expect: {status: AWAITING_INPUT, cursor: ask_restart, says: ["Restart the test instance now?"]}
+      - user: {button: "yes"}
+      - expect: {status: WAITING_EVENT, cursor: await_restart, says: ["started."]}
+      - event: {source: instance_operation, key: "$operation.operation_id", status: SUCCEEDED}
+      - expect: {status: COMPLETED, last_edge: next, says: ["running again"], ctx: {callback.status: SUCCEEDED}}
+    assert:
+      outcome: RESTARTED
+      visited: [ask_restart, restart, await_restart, route_callback, tell_running]
+      tool_calls: {instances.restart: 1}
+      created: {operations: 1}

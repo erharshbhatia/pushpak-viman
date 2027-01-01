@@ -1,0 +1,24 @@
+# Rule fixture: v021_subgraph_wrong_types (warnings; the graph stays valid)
+graph: {id: main, version: 1, kind: ROOT, title: v021_subgraph_wrong_types, connectors: [reserve]}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  concern: {type: string, source: COMPUTED}
+  result: {type: int, source: COMPUTED}
+entry: init
+nodes:
+  init:
+    type: SET
+    set: {ctx.concern: "'too slow'"}
+    edges: {next: call}
+  call:
+    type: SUBGRAPH
+    graph: sub@1
+    input: {account: ctx.concern, note: 42}
+    save_as: ctx.result
+    edges: {A: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}

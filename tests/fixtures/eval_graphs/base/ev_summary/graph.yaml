@@ -1,0 +1,80 @@
+# Eval fixture: the same reads twice in one turn, then again in a later turn.
+graph:
+  id: ev_summary
+  version: 1
+  kind: ROOT
+  title: Record summary
+  connectors: [evalfx]
+
+intents:
+  - id: EV_SUMMARY
+    description: The customer wants a summary of their record
+    examples: {en: ["show my summary"]}
+    buttons: [menu.ev_summary]
+
+requires:
+  channels: [CLI]
+
+context:
+  first:   {type: evalfx.RecordView, source: ENTERPRISE}
+  second:  {type: evalfx.RecordView, source: ENTERPRISE}
+  third:   {type: evalfx.RecordView, source: ENTERPRISE}
+  amount1: {type: evalfx.LiveAmount, source: ENTERPRISE, freshness: REALTIME}
+  amount2: {type: evalfx.LiveAmount, source: ENTERPRISE, freshness: REALTIME}
+
+entry: read_one
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done
+
+nodes:
+  read_one:
+    type: FETCH
+    calls:
+      first:   {tool: evalfx.lookup_record, input: {key: "'R1'"}, save_as: ctx.first}
+      amount1: {tool: evalfx.live_amount,   input: {key: "'R1'"}, save_as: ctx.amount1}
+    edges: {next: show_one, error: done}
+
+  show_one:
+    type: INFORM
+    message: show_one
+    edges: {next: read_two}
+
+  read_two:
+    type: FETCH
+    calls:
+      second:  {tool: evalfx.lookup_record, input: {key: "'R1'"}, save_as: ctx.second}
+      amount2: {tool: evalfx.live_amount,   input: {key: "'R1'"}, save_as: ctx.amount2}
+    edges: {next: more, error: done}
+
+  more:
+    type: CONFIRM
+    prompt: more
+    edges: {"yes": read_three, "no": done}
+
+  read_three:
+    type: FETCH
+    calls:
+      third: {tool: evalfx.lookup_record, input: {key: "'R1'"}, save_as: ctx.third}
+    edges: {next: show_three, error: done}
+
+  show_three:
+    type: INFORM
+    message: show_three
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: SHOWN
+
+responses:
+  show_one:
+    mode: TEMPLATE
+    text: {en: {default: "Here is your summary."}}
+  more:
+    mode: TEMPLATE
+    text: {en: {default: "Do you want the details too?"}}
+  show_three:
+    mode: TEMPLATE
+    text: {en: {default: "Here are the details."}}

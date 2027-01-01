@@ -1,0 +1,13 @@
+# Rule fixture: v038_human_without_handoff
+graph: {id: main, version: 1, kind: ROOT, title: Human request without a handoff}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults:
+  prompt_ttl: 24h
+  on_prompt_expired: done
+  on_human_request: done
+entry: done
+nodes:
+  done: {type: COMPLETE, outcome: DONE}

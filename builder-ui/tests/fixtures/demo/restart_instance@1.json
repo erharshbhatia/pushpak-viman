@@ -1,0 +1,440 @@
+{
+  "graph_id": "restart_instance",
+  "version": 1,
+  "kind": "ROOT",
+  "spec": {
+    "graph": {
+      "id": "restart_instance",
+      "version": 1,
+      "kind": "ROOT",
+      "title": "Restart an instance",
+      "description": "Restart one of the customer's GPU instances after they agree",
+      "owner": "platform-support",
+      "connectors": [
+        "gpucloud"
+      ]
+    },
+    "intents": [
+      {
+        "id": "RESTART_INSTANCE",
+        "description": "Customer asks to restart, reboot or reset one of their GPU instances",
+        "examples": {
+          "en": [
+            "Restart my instance",
+            "Please reboot the training server",
+            "Can you reset my GPU machine?",
+            "My box is frozen, just restart it",
+            "I need a reboot of llm-finetune",
+            "Turn my instance off and on again",
+            "Power cycle my GPU node",
+            "Do a hard restart of my VM",
+            "Reboot it for me",
+            "How do I restart an instance?"
+          ],
+          "hi": [
+            "मेरा इंस्टेंस रीस्टार्ट कर दो",
+            "GPU सर्वर को रीबूट करना है",
+            "mera instance restart kar do",
+            "server reboot karna hai",
+            "training machine restart kar dijiye",
+            "GPU machine ko reset karo"
+          ],
+          "bn": [
+            "আমার ইনস্ট্যান্স রিস্টার্ট করে দিন",
+            "GPU সার্ভার রিবুট করতে হবে",
+            "amar instance restart kore din",
+            "server ta reboot korte hobe",
+            "training machine restart korun",
+            "GPU machine reset kore dao"
+          ]
+        },
+        "buttons": [
+          "menu.restart_instance"
+        ],
+        "menu_label": {
+          "en": "Restart instance",
+          "hi": "रीस्टार्ट करें",
+          "bn": "রিস্টার্ট করুন"
+        },
+        "about": "restarting your instance"
+      }
+    ],
+    "interface": null,
+    "requires": {
+      "assurance": null,
+      "channels": [
+        "WEB",
+        "WHATSAPP",
+        "CLI"
+      ]
+    },
+    "params": {},
+    "types": {},
+    "context": {
+      "named_account": {
+        "type": "string",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": true
+      },
+      "instance_id": {
+        "type": "string",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "account": {
+        "type": "gpucloud.Account",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "instance": {
+        "type": "gpucloud.Instance",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      }
+    },
+    "entry": "identify",
+    "defaults": {
+      "prompt_ttl": "24h",
+      "on_prompt_expired": "tell_expired",
+      "on_human_request": "talk_to_person"
+    },
+    "nodes": {
+      "identify": {
+        "edges": {
+          "IDENTIFIED": "pick",
+          "NOT_IDENTIFIED": "talk_to_person"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "identify_account@1",
+        "input": {
+          "named_account": "ctx.named_account"
+        },
+        "save_as": "ctx"
+      },
+      "pick": {
+        "edges": {
+          "PICKED": "keep_instance",
+          "NO_INSTANCE": "nothing_to_restart",
+          "UNAVAILABLE": "talk_to_person"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "pick_instance@1",
+        "input": {
+          "account_id": "ctx.account.account_id",
+          "wanted": "ctx.instance_id"
+        },
+        "save_as": "ctx"
+      },
+      "keep_instance": {
+        "edges": {
+          "next": "route_by_status"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.instance_id": "ctx.instance.instance_id"
+        }
+      },
+      "route_by_status": {
+        "edges": {
+          "STOPPED": "tell_stopped",
+          "RESTARTING": "tell_already_restarting",
+          "default": "restart"
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": "ctx.instance.status"
+      },
+      "restart": {
+        "edges": {
+          "RESTARTED": "feedback",
+          "DECLINED": "declined",
+          "FAILED": "hand_to_engineers",
+          "UNCONFIRMED": "hand_to_engineers"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "perform_restart@1",
+        "input": {
+          "account_id": "ctx.account.account_id",
+          "instance_id": "ctx.instance.instance_id",
+          "name": "ctx.instance.name",
+          "reason": "'The customer asked for a restart'"
+        },
+        "save_as": null
+      },
+      "feedback": {
+        "edges": {
+          "DONE": "restarted"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "collect_feedback@1",
+        "input": {
+          "topic": "'Restart an instance'",
+          "account_id": "ctx.account.account_id"
+        },
+        "save_as": null
+      },
+      "hand_to_engineers": {
+        "edges": {
+          "release": "handed_off",
+          "sla_breach": "tell_delay"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "hardware_engineering",
+        "reason_codes": "['RESTART_NOT_FINISHED']",
+        "summary": "engineer_summary",
+        "customer_message": "engineers_have_it",
+        "sla": "30m"
+      },
+      "talk_to_person": {
+        "edges": {
+          "HANDED_OFF": "handed_off"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "handoff@1",
+        "input": {
+          "topic": "'Restart an instance'"
+        },
+        "save_as": null
+      },
+      "tell_delay": {
+        "edges": {
+          "next": "handed_off"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "delay"
+      },
+      "tell_stopped": {
+        "edges": {
+          "next": "nothing_to_restart"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "stopped"
+      },
+      "tell_already_restarting": {
+        "edges": {
+          "next": "nothing_to_restart"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "already_restarting"
+      },
+      "tell_expired": {
+        "edges": {
+          "next": "expired"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "expired"
+      },
+      "restarted": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "RESTARTED",
+        "output": {}
+      },
+      "declined": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "DECLINED",
+        "output": {}
+      },
+      "nothing_to_restart": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "NOTHING_TO_RESTART",
+        "output": {}
+      },
+      "handed_off": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "HANDED_OFF",
+        "output": {}
+      },
+      "expired": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "EXPIRED",
+        "output": {}
+      }
+    },
+    "policies": {},
+    "responses": {
+      "stopped": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ ctx.instance.name }} is stopped, so it can't be restarted. You can start it from the console."
+          },
+          "hi": {
+            "default": "{{ ctx.instance.name }} बंद है, इसलिए रीस्टार्ट नहीं हो सकता। आप इसे कंसोल से चालू कर सकते हैं।"
+          },
+          "bn": {
+            "default": "{{ ctx.instance.name }} বন্ধ আছে, তাই রিস্টার্ট করা যাবে না। কনসোল থেকে এটা চালু করতে পারেন।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "already_restarting": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ ctx.instance.name }} is already restarting. Please give it a few minutes."
+          },
+          "hi": {
+            "default": "{{ ctx.instance.name }} पहले से रीस्टार्ट हो रहा है। कृपया कुछ मिनट रुकें।"
+          },
+          "bn": {
+            "default": "{{ ctx.instance.name }} আগে থেকেই রিস্টার্ট হচ্ছে। কয়েক মিনিট অপেক্ষা করুন।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "engineer_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Restart of {{ ctx.instance.instance_id }} ({{ ctx.instance.gpu_count }} × {{ ctx.instance.gpu_type }}, {{ ctx.instance.region }}) for {{ ctx.account.company }} failed or could not be confirmed. Check the instance before restarting it again."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "engineers_have_it": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I've passed this to our GPU engineers. They'll check {{ ctx.instance.name }} and reply here."
+          },
+          "hi": {
+            "default": "यह बात हमारे GPU इंजीनियरों तक पहुँचा दी गई है। वे {{ ctx.instance.name }} की जाँच करके यहीं जवाब देंगे।"
+          },
+          "bn": {
+            "default": "বিষয়টা আমাদের GPU ইঞ্জিনিয়ারদের জানানো হয়েছে। তাঁরা {{ ctx.instance.name }} দেখে এখানেই উত্তর দেবেন।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "delay": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Sorry, this is taking longer than it should. Our engineers still have your request."
+          },
+          "hi": {
+            "default": "माफ़ कीजिए, इसमें ज़्यादा समय लग रहा है। आपका अनुरोध अब भी हमारे इंजीनियरों के पास है।"
+          },
+          "bn": {
+            "default": "দুঃখিত, একটু বেশি সময় লাগছে। আপনার অনুরোধ এখনও আমাদের ইঞ্জিনিয়ারদের কাছে আছে।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "expired": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I've closed this request because there was no answer. Nothing more will be done unless you write again."
+          },
+          "hi": {
+            "default": "जवाब न मिलने पर यह अनुरोध बंद कर दिया गया है। आप दोबारा लिखेंगे तभी आगे कुछ किया जाएगा।"
+          },
+          "bn": {
+            "default": "উত্তর না পাওয়ায় অনুরোধটা বন্ধ করা হয়েছে। আপনি আবার না লিখলে আর কিছু করা হবে না।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {},
+    "accepts": {
+      "named_account": {},
+      "instance_id": {}
+    },
+    "offers": {
+      "instance_id": {
+        "value": "ctx.instance_id"
+      }
+    }
+  },
+  "layout": null
+}

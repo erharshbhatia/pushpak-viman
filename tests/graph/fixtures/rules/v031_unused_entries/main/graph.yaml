@@ -1,0 +1,44 @@
+# Rule fixture: v031_unused_entries (warnings: a slot, a param, a type, a policy, a
+# response and a prompt nothing uses; the used ones are not reported). The graph stays valid.
+graph: {id: main, version: 1, kind: ROOT, title: v031_unused_entries}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+params:
+  greeting: Hello
+  spare: 3
+types:
+  Note:
+    fields:
+      text: {type: string}
+  Leftover:
+    fields:
+      text: {type: string}
+context:
+  note: {type: local.Note, source: COMPUTED}
+  placeholder: {type: string, source: COMPUTED}
+entry: init
+nodes:
+  init:
+    type: SET
+    set: {ctx.note: "{'text': params.greeting}"}
+    edges: {next: ask}
+  ask:
+    type: CONFIRM
+    prompt: ask
+    edges: {yes: done, no: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+policies:
+  unused_rule:
+    rules:
+      - {id: always, when: "true", then: {route: "'A'"}}
+    output: {route: {type: string}}
+    on_unknown: {route: "'A'"}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "{{ ctx.note.text }}?"}}}
+  never_sent: {mode: TEMPLATE, text: {en: {default: "Bye"}}}
+prompts:
+  spare_prompt: "Anything else?"

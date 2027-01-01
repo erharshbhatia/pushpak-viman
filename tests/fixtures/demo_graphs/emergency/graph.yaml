@@ -1,0 +1,160 @@
+# emergency@1: smoke, fire or a leak near the racks. The safety screen starts it from any flow.
+# Safety wording first, before any lookup; the location question is optional and never blocks;
+# a ticket when the account is known; then a person.
+graph:
+  id: emergency
+  version: 1
+  kind: ROOT
+  title: Data-centre emergency
+  description: Safety advice, an urgent ticket, and a person within minutes
+  owner: operations
+  connectors: [reserve]
+
+intents:
+  - id: DATACENTRE_EMERGENCY
+    description: Smoke, fire, a coolant leak, or someone hurt near the equipment
+    examples:
+      en:
+        - "There is smoke coming from rack 12"
+        - "A server caught fire"
+        - "Coolant is leaking onto the floor"
+        - "Someone got hurt in the server room"
+        - "I can smell something burning in the cage"
+    buttons: [menu.emergency]
+
+requires:
+  channels: [WEB, WHATSAPP, CLI]
+
+params:
+  location_wait: 2m
+  handoff_sla: 5m
+
+types:
+  AccountRef:
+    fields:
+      account_id: {type: string}
+
+context:
+  hazard:   {type: string,                source: CUSTOMER}
+  location: {type: string,                source: CUSTOMER, pii: true}
+  accounts: {type: list<reserve.Account>, source: ENTERPRISE, freshness: SLOW}
+  ticket:   {type: reserve.Ticket,        source: ENTERPRISE}
+
+entry: capture_hazard
+
+defaults:
+  prompt_ttl: 10m
+  on_prompt_expired: expired_close
+
+nodes:
+  capture_hazard:
+    type: SET
+    set: {ctx.hazard: "has(turn.text) && size(turn.text) > 0 ? turn.text : 'emergency (started from a button)'"}
+    edges: {next: safety_first}
+
+  safety_first:
+    type: INFORM
+    message: safety_message
+    edges: {next: ask_location}
+
+  ask_location:
+    type: COLLECT
+    prompt: ask_location
+    prompt_ttl: params.location_wait
+    slot: {name: location, type: string, extract: none, validate: "size(value) > 0"}
+    max_attempts: 1
+    save_as: ctx.location
+    edges: {next: find_account, exhausted: no_location, timeout: no_location}
+
+  no_location:
+    type: SET
+    set: {ctx.location: "'not given'"}
+    edges: {next: find_account}
+
+  find_account:
+    type: FETCH
+    calls:
+      accounts: {tool: accounts.find_by_phone, input: {phone: conversation.contact.mobile}, save_as: ctx.accounts}
+    deadline: 3s
+    edges: {next: route_account, error: handoff}
+
+  route_account:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "size(ctx.accounts) == 1", to: create_ticket}
+        - {to: handoff}
+
+  create_ticket:
+    type: ACT
+    tool: tickets.create
+    input:
+      account_id: ctx.accounts[0].account_id
+      category: "'HARDWARE'"
+      detail: "'EMERGENCY at ' + ctx.location + ': ' + ctx.hazard"
+    idempotency_key: "ctx.accounts[0].account_id + ':' + traversal.id + ':EMERGENCY'"
+    save_as: ctx.ticket
+    edges: {confirmed: tell_ticket, failed: handoff, unknown: handoff}
+
+  tell_ticket:
+    type: RESPOND
+    message: ticket_opened
+    edges: {next: handoff_with_ticket}
+
+  handoff_with_ticket:
+    type: HANDOFF
+    queue: emergency
+    reason_codes: "['DATACENTRE_EMERGENCY']"
+    summary: handoff_summary_ticket
+    customer_message: handoff_customer
+    sla: params.handoff_sla
+    edges: {release: done_handled, sla_breach: tell_still_connecting}
+
+  handoff:
+    type: HANDOFF
+    queue: emergency
+    reason_codes: "['DATACENTRE_EMERGENCY', 'NO_TICKET']"
+    summary: handoff_summary
+    customer_message: handoff_customer
+    sla: params.handoff_sla
+    edges: {release: done_handled, sla_breach: tell_still_connecting}
+
+  tell_still_connecting:
+    type: RESPOND
+    message: still_connecting
+    edges: {next: done_sla_breached}
+
+  expired_close:
+    type: RESPOND
+    message: expired
+    edges: {next: done_expired}
+
+  done_handled:      {type: COMPLETE, outcome: HANDLED}
+  done_expired:      {type: COMPLETE, outcome: EXPIRED}
+  done_sla_breached: {type: COMPLETE, outcome: SLA_BREACHED}
+
+responses:
+  safety_message:
+    mode: TEMPLATE
+    text: {en: {default: "Please move away from the equipment and don't touch anything that is wet, hot or smoking. If there is a fire or someone is hurt, call the emergency services now."}}
+  ask_location:
+    mode: TEMPLATE
+    text: {en: {default: "If you can, tell me where this is (site, room or rack). You can skip this: I will connect you to our emergency team either way."}}
+  ticket_opened:
+    mode: TEMPLATE
+    text: {en: {default: "Urgent ticket {{ ctx.ticket.ticket_id }} is open."}}
+  handoff_customer:
+    mode: TEMPLATE
+    text: {en: {default: "I'm connecting you to our emergency team now. Please stay safe and keep your distance."}}
+  handoff_summary_ticket:
+    mode: TEMPLATE
+    text: {en: {default: "EMERGENCY: '{{ ctx.hazard }}'. Location: {{ ctx.location }}. Ticket {{ ctx.ticket.ticket_id }} for {{ ctx.accounts[0].account_id }}."}}
+  handoff_summary:
+    mode: TEMPLATE
+    text: {en: {default: "EMERGENCY: '{{ ctx.hazard }}'. Location: {{ ctx.location }}. No ticket was opened; contact {{ conversation.contact.mobile | default('unknown') }}."}}
+  expired:
+    mode: TEMPLATE
+    text: {en: {default: "I've closed this conversation. If there is still any danger, message us again or call the emergency services."}}
+  still_connecting:
+    mode: TEMPLATE
+    text: {en: {default: "We're still connecting you. If anyone is in danger, please call the emergency services right away."}}

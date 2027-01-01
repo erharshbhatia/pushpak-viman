@@ -1,0 +1,65 @@
+graph:
+  id: voice_timer
+  version: 1
+  kind: ROOT
+  title: Timed call support
+
+intents:
+  - id: WAIT_FOR_SUPPORT
+    description: Wait before contacting support
+    examples: {en: ["check and get me support"]}
+
+requires:
+  channels: [VOICE]
+
+context:
+  choice: {type: "enum[AGENT]", source: CUSTOMER}
+
+entry: ask_to_wait
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done
+
+nodes:
+  ask_to_wait:
+    type: CONFIRM
+    prompt: ready
+    edges: {"yes": wait_for_status, "no": wait_for_transfer}
+
+  wait_for_status:
+    type: WAIT_TIMER
+    description: Allow the status check to finish
+    duration: 1s
+    edges: {next: pending_choice}
+
+  wait_for_transfer:
+    type: WAIT_TIMER
+    description: Allow the chosen transfer to start
+    duration: 1s
+    edges: {next: handoff}
+
+  pending_choice:
+    type: CHOOSE
+    prompt: pending
+    choices: [AGENT]
+    choice_labels: agent_label
+    save_as: ctx.choice
+    edges: {choice.AGENT: handoff}
+
+  handoff:
+    type: HANDOFF
+    queue: billing_support
+    reason_codes: "['CALLER_REQUEST']"
+    summary: connecting
+    customer_message: connecting
+    voice_transfer_to: COMMERCIAL
+    edges: {release: done, sla_breach: done}
+
+  done: {type: COMPLETE, outcome: DONE}
+
+responses:
+  ready: {mode: TEMPLATE, text: {en: {default: "Would you like to check first?"}}}
+  pending: {mode: TEMPLATE, text: {en: {default: "The status is still pending."}}}
+  agent_label: {mode: TEMPLATE, text: {en: {default: "Talk to an agent"}}}
+  connecting: {mode: TEMPLATE, text: {en: {default: "Connecting you now."}}}

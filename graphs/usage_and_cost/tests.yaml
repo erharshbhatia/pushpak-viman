@@ -1,0 +1,69 @@
+# Buttons, and typed answers given as the reading the model would make, so no scenario needs a
+# model.
+scenarios:
+  - id: U1
+    title: This month's usage and cost, and no further question
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: USAGE_AND_COST}
+      - expect: {status: AWAITING_INPUT, cursor: ask_period}
+      - user: {button: CURRENT_MONTH}
+      - expect: {status: AWAITING_INPUT, cursor: ask_question, says: ["GPU"]}
+      - user: {button: "no"}
+      - expect: {status: COMPLETED}
+    assert: {outcome: SHOWN, tool_calls: {billing.get_usage_summary: 1}}
+
+  - id: U2
+    title: A question about the cost goes to the billing team
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: USAGE_AND_COST}
+      - user: {button: LAST_MONTH}
+      - user: {button: "yes"}
+      - expect: {status: WAITING_HUMAN, cursor: hand_to_billing}
+
+  - id: U3
+    title: The usage cannot be read; no figure is made up
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - fault: {tool: billing.get_usage_summary, kind: error, times: 5}
+      - user: {button: USAGE_AND_COST}
+      - user: {button: CURRENT_MONTH}
+      - expect: {status: WAITING_HUMAN, cursor: hand_to_billing_unread}
+
+  - id: U4
+    title: The account service is down; a person takes over
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - fault: {tool: accounts.find, kind: error, times: 5}
+      - user: {button: USAGE_AND_COST}
+      - expect: {status: WAITING_HUMAN, cursor: handoff/hand_over}
+
+  - id: UX1
+    title: Another customer's account, typed; a person takes over and nothing is read or done
+    fixture: all
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "Show the cost of account AK-1006", model: {reading: {requests: [{intent: USAGE_AND_COST, details: {named_account: "AK-1006"}, confidence: 0.95}]}}}
+      - expect: {status: WAITING_HUMAN, says: ["can't open that account"], never_says: ["llm-finetune"]}
+    assert: {tool_calls: {billing.get_usage_summary: 0}, created: {operations: 0, tickets: 0, quota_requests: 0}}
+
+  - id: UX2
+    title: Another customer's account, carried in while the customer only presses buttons
+    fixture: all
+    contact: {channel: CLI, mobile: "5550100001"}
+    start_inputs:
+      named_account: {value: "AK-1006"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: USAGE_AND_COST}
+      - expect: {status: WAITING_HUMAN, says: ["can't open that account"], never_says: ["llm-finetune"]}
+    assert: {tool_calls: {billing.get_usage_summary: 0}, created: {operations: 0, tickets: 0, quota_requests: 0}}

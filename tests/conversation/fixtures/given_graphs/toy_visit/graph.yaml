@@ -1,0 +1,56 @@
+# Given-values and request-words test graph: a menu with another reason (a
+# free-text question) and a branch that asks for a reference. Test-only names.
+graph: {id: toy_visit, version: 1, kind: ROOT, title: Toy visit}
+intents:
+  - id: TOY_VISIT
+    description: Customer wants to visit a data centre
+    examples: {en: ["i want to visit the data centre"]}
+    buttons: [menu.toy_visit]
+requires: {channels: [CLI]}
+context:
+  purpose: {type: string, source: CUSTOMER}
+  reason: {type: string, source: CUSTOMER}
+  app_ref: {type: string, source: CUSTOMER, pii: true}
+entry: ask_purpose
+defaults: {prompt_ttl: 1h, on_prompt_expired: done}
+nodes:
+  ask_purpose:
+    type: CHOOSE
+    prompt: ask_purpose
+    choices: [HARDWARE, APPLICATION]
+    choice_labels: purpose_label
+    extra_options: [{id: other, label: another_reason}]
+    save_as: ctx.purpose
+    edges: {choice.HARDWARE: tell_desk, choice.APPLICATION: ask_app_ref, option.other: ask_reason}
+  ask_reason:
+    type: COLLECT
+    prompt: ask_reason
+    retry_prompts: {2: ask_reason_again}
+    slot: {name: reason, type: string, validate: "size(value) > 0 && size(value) <= 500"}
+    accept: [text]
+    max_attempts: 2
+    save_as: ctx.reason
+    edges: {next: tell_desk, exhausted: done}
+  ask_app_ref:
+    type: COLLECT
+    prompt: ask_app_ref
+    slot: {name: app_ref, type: string, validate: "value.matches('^[0-9]{2}/[0-9]{5}/[0-9]{2}$')"}
+    accept: [text]
+    max_attempts: 2
+    save_as: ctx.app_ref
+    edges: {next: tell_desk, exhausted: done}
+  tell_desk:
+    type: RESPOND
+    message: tell_desk
+    edges: {next: done}
+  done: {type: COMPLETE, outcome: SHOWN}
+responses:
+  ask_purpose: {mode: TEMPLATE, text: {en: {default: "Why do you want to visit?"}}}
+  purpose_label:
+    mode: TEMPLATE
+    text: {en: {default: "{% if item == 'HARDWARE' %}Meet the hardware team{% else %}Escalate an application{% endif %}"}}
+  another_reason: {mode: TEMPLATE, text: {en: {default: "Another reason"}}}
+  ask_reason: {mode: TEMPLATE, text: {en: {default: "Tell us in your words why you want to visit."}}}
+  ask_reason_again: {mode: TEMPLATE, text: {en: {default: "Sorry, I didn't get that."}}}
+  ask_app_ref: {mode: TEMPLATE, text: {en: {default: "Type the application reference."}}}
+  tell_desk: {mode: TEMPLATE, text: {en: {default: "The visitor desk is open 10 to 5."}}}

@@ -1,0 +1,23 @@
+# Held-lines test graph: asks first, saying nothing before; its question
+# expires soon with a line of its own. Unseen while held, so the request starts again instead.
+graph: {id: toy_survey, version: 1, kind: ROOT, title: Toy survey}
+intents:
+  - id: TOY_SURVEY
+    description: Customer wants to give a view
+    examples: {en: ["i want to give my view"]}
+    buttons: [menu.toy_survey]
+requires: {channels: [CLI]}
+defaults: {prompt_ttl: 10m, on_prompt_expired: closed}
+entry: ask
+nodes:
+  ask:
+    type: CONFIRM
+    prompt: ask
+    edges: {"yes": noted, "no": done}
+  noted: {type: RESPOND, message: noted, edges: {next: done}}
+  closed: {type: RESPOND, message: closed, edges: {next: done}}
+  done: {type: COMPLETE, outcome: SURVEYED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Shall I note your view?"}}}
+  noted: {mode: TEMPLATE, text: {en: {default: "Noted, thank you."}}}
+  closed: {mode: TEMPLATE, text: {en: {default: "I closed the survey as there was no reply."}}}

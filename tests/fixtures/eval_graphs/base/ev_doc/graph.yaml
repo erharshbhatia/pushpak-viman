@@ -1,0 +1,61 @@
+# Eval fixture: a request whose run always ends failed (the read is refused).
+graph:
+  id: ev_doc
+  version: 1
+  kind: ROOT
+  title: Copy of a document
+  connectors: [evalfx]
+
+intents:
+  - id: EV_DOC
+    description: The customer wants a copy of their latest document sent to them
+    examples: {en: ["send me a copy of my document"]}
+    buttons: [menu.ev_doc]
+
+requires:
+  channels: [CLI]
+
+context:
+  document: {type: evalfx.DocumentView, source: ENTERPRISE}
+
+entry: prepare
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: sorry
+
+nodes:
+  prepare:
+    type: FETCH
+    calls:
+      document: {tool: evalfx.prepare_document, input: {kind: "'latest'"}, save_as: ctx.document}
+    edges:
+      next: sent
+      business_error.NOT_AVAILABLE: sorry
+      error: sorry
+
+  sent:
+    type: INFORM
+    message: sent
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: SENT
+
+  sorry:
+    type: INFORM
+    message: sorry
+    edges: {next: failed}
+
+  failed:
+    type: FAIL
+    reason: "'DOCUMENT_NOT_AVAILABLE'"
+
+responses:
+  sent:
+    mode: TEMPLATE
+    text: {en: {default: "Your copy is on its way."}}
+  sorry:
+    mode: TEMPLATE
+    text: {en: {default: "Sorry, I could not prepare your copy right now."}}

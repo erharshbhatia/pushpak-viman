@@ -1,0 +1,13 @@
+graph: {id: sub, version: 1, kind: SUBGRAPH, title: Sub}
+interface:
+  outcomes: [A, B]
+entry: first
+nodes:
+  first:
+    type: CONFIRM
+    prompt: ask
+    edges: {yes: a, no: b}
+  a: {type: COMPLETE, outcome: A, chat_status: RESOLVED}
+  b: {type: COMPLETE, outcome: B}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Sure?"}}}

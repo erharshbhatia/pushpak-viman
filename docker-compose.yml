@@ -1,0 +1,192 @@
+# The whole local system: `docker compose up` (or `make stack`, which builds, detaches and
+# waits for health), then open the builder UI at http://127.0.0.1:8088/ . Postgres alone, for
+# running the processes from source: `make up` (docker compose up -d --wait postgres).
+#
+#   postgres ─▶ migrate (one-shot: alembic upgrade head + seed graphs/) ─▶ engine-api, worker,
+#   mock-gpucloud ─▶ builder-ui (nginx: the built UI, and /v1/... proxied to engine-api)
+#
+# Secrets come from .env at run time (env_file; never baked into an image). Without .env, or
+# with GOOGLE_API_KEY empty, everything starts; model turns, previews and most scenario checks
+# then say a key is needed. Every published port binds 127.0.0.1 only.
+#
+# The builder API has no auth and answers this machine only. Its guard trusts
+# exactly one proxy, builder-ui at a fixed address on this stack's network, and judges that
+# proxy's requests on the client it names. A browser on this machine reaches nginx
+# through the 127.0.0.1-published port, so nginx sees it as the network gateway (.1): that is
+# the one non-loopback client the proxy may name.
+#
+# Host-side overrides (shell or .env): RE_UI_HOST_PORT (8088), RE_MOCK_HOST_PORT (8089),
+# RE_PG_HOST_PORT (55433), RE_NET_PREFIX (10.237.41: the network's /24; change it if it clashes
+# with another network or when running a second copy under another project name),
+# RE_ENV_FILE (.env).
+name: pushpak-viman
+
+x-engine-env: &engine-env
+  RE_DB__URL: postgresql+psycopg://engine:engine@postgres:5432/engine
+  RE_TOOLS__EXTENSION_HOOKS: '["connectors_gpucloud.extension:install"]'
+  RE_TOOLS__CONNECTORS: '["connectors_gpucloud.connector:from_settings"]'
+  GPUCLOUD_BASE_URL: http://mock-gpucloud:8081
+  RE_CONVERSATION__CHAT_MOCK_URL: http://mock-gpucloud:8081
+  RE_BUILDER__ENABLED: "true"
+  RE_BUILDER__SCENARIO_CHECKER: simulator.checker:create
+  RE_BUILDER__PREVIEW_WORLDS: simulator.preview:create
+  RE_WEB__STATIC_DIR: playground/web
+
+x-python: &python
+  image: pushpak-viman-python:local
+  build:
+    context: .
+    dockerfile: Dockerfile
+  env_file:
+    - path: ${RE_ENV_FILE:-.env}
+      required: false
+  restart: unless-stopped
+  networks: [engine]
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: engine
+      POSTGRES_PASSWORD: engine
+      POSTGRES_DB: engine
+    ports:
+      # 55433 on the host: 5432 is often taken by a local Postgres.
+      - "127.0.0.1:${RE_PG_HOST_PORT:-55433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U engine -d engine"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [engine]
+
+  migrate:
+    <<: *python
+    command: ["re-migrate"]
+    restart: "no"
+    environment:
+      <<: *engine-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  engine-api:
+    <<: *python
+    # One process: preview sessions live in its memory. Bound to its own private
+    # address only (RE_BUILDER__BIND_HOST must equal --host), never 0.0.0.0.
+    command:
+      - uvicorn
+      - engine.bootstrap:create_engine_api
+      - --factory
+      - --host
+      - ${RE_NET_PREFIX:-10.237.41}.20
+      - --port
+      - "8080"
+      - --no-proxy-headers
+      - --workers
+      - "1"
+    environment:
+      <<: *engine-env
+      RE_BUILDER__BIND_HOST: ${RE_NET_PREFIX:-10.237.41}.20
+      RE_BUILDER__TRUSTED_PROXY: ${RE_NET_PREFIX:-10.237.41}.10
+      RE_BUILDER__TRUSTED_PROXY_CLIENTS: '["${RE_NET_PREFIX:-10.237.41}.1"]'
+      RE_SECRET_INSTANCE_OPERATION: ${RE_SECRET_INSTANCE_OPERATION:-dev-instance-operation-secret}
+    networks:
+      engine:
+        ipv4_address: ${RE_NET_PREFIX:-10.237.41}.20
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://${RE_NET_PREFIX:-10.237.41}.20:8080/healthz', timeout=2)
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 5s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mock-gpucloud:
+        condition: service_healthy
+
+  worker:
+    <<: *python
+    command: ["rengine", "worker"]
+    environment:
+      <<: *engine-env
+      RE_BUILDER__CHECK_POLL_S: "2"
+      RE_SECRET_INSTANCE_OPERATION: ${RE_SECRET_INSTANCE_OPERATION:-dev-instance-operation-secret}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mock-gpucloud:
+        condition: service_healthy
+
+  mock-gpucloud:
+    <<: *python
+    command:
+      - uvicorn
+      - mock_gpucloud.app:create_app
+      - --factory
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8081"
+    environment:
+      # The mock is Akasha Compute, a fictional GPU cloud. It ends a restart after a few
+      # seconds and sends the signed callback to engine-api.
+      MOCK_GPUCLOUD_PUBLIC_URL: http://127.0.0.1:${RE_MOCK_HOST_PORT:-8089}
+      MOCK_GPUCLOUD_ENGINE_URL: http://engine-api:8080
+      MOCK_GPUCLOUD_CORS_ORIGINS: '["http://127.0.0.1:${RE_UI_HOST_PORT:-8088}","http://localhost:${RE_UI_HOST_PORT:-8088}"]'
+      RE_SECRET_INSTANCE_OPERATION: ${RE_SECRET_INSTANCE_OPERATION:-dev-instance-operation-secret}
+    ports:
+      - "127.0.0.1:${RE_MOCK_HOST_PORT:-8089}:8081"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/_control/customers', timeout=2)
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  builder-ui:
+    image: pushpak-viman-builder-ui:local
+    build:
+      context: ./builder-ui
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${RE_UI_HOST_PORT:-8088}:80"
+    networks:
+      engine:
+        # The one proxy engine-api trusts (RE_BUILDER__TRUSTED_PROXY above).
+        ipv4_address: ${RE_NET_PREFIX:-10.237.41}.10
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      engine-api:
+        condition: service_healthy
+
+networks:
+  engine:
+    ipam:
+      config:
+        - subnet: ${RE_NET_PREFIX:-10.237.41}.0/24
+          gateway: ${RE_NET_PREFIX:-10.237.41}.1
+          # Dynamic addresses come from the upper half, so no other container can take the
+          # fixed .10 (the trusted proxy) or .20 (engine-api).
+          ip_range: ${RE_NET_PREFIX:-10.237.41}.128/25
+
+volumes:
+  pgdata:

@@ -1,0 +1,21 @@
+[project]
+name = "connectors-gpucloud"
+version = "0.1.0"
+description = "Demo tenant connector: the support API of Akasha Compute, a fictional GPU cloud."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "engine",
+    "httpx>=0.27",
+    "pydantic>=2.9",
+    "ruamel-yaml>=0.18",
+]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.10"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "connectors_gpucloud"
+
+[tool.uv.sources]
+engine = { workspace = true }

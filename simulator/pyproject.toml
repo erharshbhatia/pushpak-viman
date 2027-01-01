@@ -1,0 +1,28 @@
+[project]
+name = "simulator"
+version = "0.1.0"
+description = "Scenario runner for graph tests.yaml."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "connectors-builtin",
+    "connectors-gpucloud",
+    "engine",
+    "httpx>=0.27",
+    "mock-gpucloud",
+]
+
+[project.entry-points."rengine.commands"]
+sim = "simulator.cli:create_sim_group"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.10"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "simulator"
+
+[tool.uv.sources]
+engine = { workspace = true }
+connectors-gpucloud = { workspace = true }
+connectors-builtin = { workspace = true }
+mock-gpucloud = { workspace = true }

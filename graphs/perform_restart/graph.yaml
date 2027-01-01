@@ -1,0 +1,143 @@
+# perform_restart@1: confirm, restart, and wait for the data centre's callback.
+# Used by restart_instance and diagnose_gpu_issue, so that there is one way to restart.
+#
+# The customer hears "finished" only after the signed callback, or after reading the operation
+# when the callback is late. An unknown outcome is said as such and is never sent again.
+graph:
+  id: perform_restart
+  version: 1
+  kind: SUBGRAPH
+  title: Restart after confirmation
+  description: Ask for consent, restart the instance once, and follow it to its end
+  owner: platform-support
+  connectors: [gpucloud]
+
+interface:
+  inputs:
+    account_id:  {type: string}
+    instance_id: {type: string}
+    name:        {type: string}
+    reason:      {type: string}
+  outcomes: [RESTARTED, DECLINED, FAILED, UNCONFIRMED]
+
+params:
+  restart_wait: 10m
+
+context:
+  operation: {type: gpucloud.InstanceOperation,      source: ENTERPRISE}
+  update:    {type: gpucloud.InstanceOperationEvent, source: ENTERPRISE}
+  latest:    {type: gpucloud.InstanceOperation,      source: ENTERPRISE}
+
+entry: confirm_restart
+
+nodes:
+  confirm_restart:
+    type: CONFIRM
+    prompt: confirm_restart
+    edges: {yes: restart, no: tell_declined}
+
+  restart:
+    type: ACT
+    tool: instances.restart
+    input: {account_id: input.account_id, instance_id: input.instance_id, reason: input.reason}
+    idempotency_key: "input.account_id + ':' + input.instance_id + ':' + traversal.id + ':restart'"
+    requires_confirmation: true
+    save_as: ctx.operation
+    edges: {confirmed: tell_started, failed: tell_refused, unknown: tell_unconfirmed}
+
+  tell_started:
+    type: INFORM
+    message: started
+    edges: {next: await_restart}
+
+  await_restart:
+    type: WAIT_EVENT
+    source: instance_operation
+    key: ctx.operation.operation_id
+    timeout: params.restart_wait
+    save_as: ctx.update
+    edges: {next: route_update, timeout: check_operation, turn: tell_waiting}
+
+  tell_waiting:
+    type: RESPOND
+    message: waiting
+    edges: {next: await_restart}
+
+  route_update:
+    type: BRANCH
+    switch: ctx.update.status
+    edges: {SUCCEEDED: tell_finished, FAILED: tell_failed, default: check_operation}
+
+  # The callback is late: ask the API once.
+  check_operation:
+    type: FETCH
+    calls:
+      latest: {tool: instances.get_operation, input: {account_id: input.account_id, operation_id: ctx.operation.operation_id}, save_as: ctx.latest}
+    deadline: 5s
+    edges: {next: route_latest, error: tell_unconfirmed}
+
+  route_latest:
+    type: BRANCH
+    switch: ctx.latest.status
+    edges: {SUCCEEDED: tell_finished, FAILED: tell_failed, default: tell_unconfirmed}
+
+  tell_finished:    {type: INFORM, message: finished,    edges: {next: restarted}}
+  tell_failed:      {type: INFORM, message: failed,      edges: {next: failed}}
+  tell_refused:     {type: INFORM, message: refused,     edges: {next: failed}}
+  tell_unconfirmed: {type: INFORM, message: unconfirmed, edges: {next: unconfirmed}}
+  tell_declined:    {type: INFORM, message: declined,    edges: {next: declined}}
+
+  restarted:   {type: COMPLETE, outcome: RESTARTED}
+  failed:      {type: COMPLETE, outcome: FAILED}
+  unconfirmed: {type: COMPLETE, outcome: UNCONFIRMED}
+  declined:    {type: COMPLETE, outcome: DECLINED}
+
+responses:
+  confirm_restart:
+    mode: TEMPLATE
+    text:
+      en: {default: "Restarting {{ input.name }} stops every job running on it, and files in local scratch space are lost. Attached volumes are kept. Shall I restart it now?"}
+      hi: {default: "{{ input.name }} को रीस्टार्ट करने पर उस पर चल रहे सभी जॉब रुक जाएँगे और लोकल स्क्रैच की फ़ाइलें मिट जाएँगी। जुड़े हुए वॉल्यूम सुरक्षित रहेंगे। क्या अभी रीस्टार्ट करें?"}
+      bn: {default: "{{ input.name }} রিস্টার্ট করলে তাতে চলা সব জব থেমে যাবে আর লোকাল স্ক্র্যাচের ফাইল মুছে যাবে। যুক্ত ভলিউমগুলো ঠিক থাকবে। এখনই রিস্টার্ট করব?"}
+  started:
+    mode: TEMPLATE
+    text:
+      en: {default: "The restart of {{ input.name }} has started (reference {{ ctx.operation.operation_id }}). It usually takes a few minutes, and I'll write here when it ends."}
+      hi: {default: "{{ input.name }} का रीस्टार्ट शुरू हो गया है (संदर्भ {{ ctx.operation.operation_id }})। इसमें आम तौर पर कुछ मिनट लगते हैं। पूरा होने पर यहीं बताएँगे।"}
+      bn: {default: "{{ input.name }}-এর রিস্টার্ট শুরু হয়েছে (রেফারেন্স {{ ctx.operation.operation_id }})। সাধারণত কয়েক মিনিট লাগে। শেষ হলে এখানেই জানাব।"}
+  waiting:
+    mode: TEMPLATE
+    text:
+      en: {default: "{{ input.name }} is still restarting. I'll write here as soon as it ends."}
+      hi: {default: "{{ input.name }} अभी रीस्टार्ट हो रहा है। पूरा होते ही यहीं बताएँगे।"}
+      bn: {default: "{{ input.name }} এখনও রিস্টার্ট হচ্ছে। শেষ হলেই এখানে জানাব।"}
+  finished:
+    mode: TEMPLATE
+    text:
+      en: {default: "{{ input.name }} has restarted. You can start your jobs again."}
+      hi: {default: "{{ input.name }} रीस्टार्ट हो गया है। अब आप अपने जॉब फिर से शुरू कर सकते हैं।"}
+      bn: {default: "{{ input.name }} রিস্টার্ট হয়ে গেছে। এখন আবার জব চালু করতে পারেন।"}
+  failed:
+    mode: TEMPLATE
+    text:
+      en: {default: "The restart of {{ input.name }} did not succeed."}
+      hi: {default: "{{ input.name }} का रीस्टार्ट सफल नहीं हुआ।"}
+      bn: {default: "{{ input.name }}-এর রিস্টার্ট সফল হয়নি।"}
+  refused:
+    mode: TEMPLATE
+    text:
+      en: {default: "I couldn't start the restart of {{ input.name }}."}
+      hi: {default: "{{ input.name }} का रीस्टार्ट शुरू नहीं हो सका।"}
+      bn: {default: "{{ input.name }}-এর রিস্টার্ট শুরু করা গেল না।"}
+  unconfirmed:
+    mode: TEMPLATE
+    text:
+      en: {default: "I can't confirm yet whether {{ input.name }} has restarted, so please don't start another restart."}
+      hi: {default: "अभी पक्का नहीं है कि {{ input.name }} रीस्टार्ट हुआ या नहीं, इसलिए कृपया दोबारा रीस्टार्ट न करें।"}
+      bn: {default: "{{ input.name }} রিস্টার্ট হয়েছে কি না এখনও নিশ্চিত নয়, তাই দয়া করে আবার রিস্টার্ট করবেন না।"}
+  declined:
+    mode: TEMPLATE
+    text:
+      en: {default: "Okay, I won't restart {{ input.name }}."}
+      hi: {default: "ठीक है, {{ input.name }} को रीस्टार्ट नहीं करेंगे।"}
+      bn: {default: "ঠিক আছে, {{ input.name }} রিস্টার্ট করা হবে না।"}

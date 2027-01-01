@@ -1,0 +1,15 @@
+# A timer wait without a turn edge: turns get a generic truthful status.
+graph: {id: naps, version: 1, kind: ROOT, title: Nap}
+intents:
+  - {id: naps, description: Nap, examples: {en: ["nap"]}}
+entry: nap
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+nodes:
+  nap: {type: WAIT_TIMER, duration: 5m, edges: {next: woke}}
+  woke: {type: RESPOND, message: woke, edges: {next: done}}
+  done: {type: COMPLETE, outcome: RESTED}
+  expired: {type: RESPOND, message: expired, edges: {next: closed}}
+  closed: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  woke: {mode: TEMPLATE, text: {en: {default: "Awake."}}}
+  expired: {mode: TEMPLATE, text: {en: {default: "Expired."}}}

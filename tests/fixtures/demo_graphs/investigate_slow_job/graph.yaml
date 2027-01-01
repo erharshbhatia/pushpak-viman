@@ -1,0 +1,188 @@
+# investigate_slow_job@1: read the complaint, ask one question, and let a decision table choose
+# the check. It ends explained, with one ticket, or with a person.
+graph:
+  id: investigate_slow_job
+  version: 1
+  kind: ROOT
+  title: Investigate a slow job
+  description: Find out why a job is slow, or open one ticket
+  owner: platform-support
+  connectors: [reserve]
+
+intents:
+  - id: SLOW_JOB
+    description: Customer says a training or inference job is slower than expected or stuck
+    examples:
+      en:
+        - "My training job is very slow"
+        - "Why is my GPU only at 20 percent?"
+        - "The job has been stuck for an hour"
+        - "Inference got slower since yesterday"
+        - "My epochs take twice as long now"
+      hi: ["mera job bahut slow chal raha hai"]
+      bn: ["amar training job khub slow"]
+    buttons: [menu.slow_job]
+
+requires:
+  assurance: L1
+  channels: [WEB, WHATSAPP, CLI]
+
+types:
+  Concern:
+    fields:
+      symptom:    {type: "enum[LOW_UTILISATION, ERRORS, UNSURE]"}
+      confidence: {type: decimal}
+  Triage:
+    fields:
+      route: {type: "enum[SETTINGS, HARDWARE, PERSON]"}
+      basis: {type: string}
+  CheckResult:
+    fields:
+      signs: {type: string, required: false}
+  TicketResult:
+    fields:
+      ticket_id: {type: string, required: false}
+
+context:
+  concern: {type: string,             source: CUSTOMER}
+  read:    {type: local.Concern,      source: MODEL}
+  account: {type: reserve.Account,    source: ENTERPRISE}
+  changed: {type: bool,               source: CUSTOMER}
+  triage:  {type: local.Triage,       source: COMPUTED}
+  result:  {type: local.CheckResult,  source: COMPUTED}
+  ticket:  {type: local.TicketResult, source: COMPUTED}
+
+entry: capture_concern
+
+defaults:
+  prompt_ttl: 24h
+  on_prompt_expired: expired_close
+
+nodes:
+  capture_concern:
+    type: SET
+    set: {ctx.concern: "has(turn.text) && size(turn.text) > 0 ? turn.text : 'slow job (started from a button)'"}
+    edges: {next: read_concern}
+
+  read_concern:
+    type: EXTRACT
+    from: ctx.concern
+    prompt: read_concern
+    schema: local.Concern
+    min_confidence: 0.5
+    save_as: ctx.read
+    edges: {next: identify, low_confidence: identify, error: identify}
+
+  identify:
+    type: SUBGRAPH
+    graph: identify_account@1
+    input: {purpose: "'SLOW_JOB'"}
+    save_as: ctx
+    edges: {IDENTIFIED: ask_changed, NOT_IDENTIFIED: done_not_identified}
+
+  ask_changed:
+    type: CONFIRM
+    prompt: ask_changed
+    edges: {yes: settings_changed, no: settings_same}
+
+  settings_changed:
+    type: SET
+    set: {ctx.changed: true}
+    edges: {next: triage}
+
+  settings_same:
+    type: SET
+    set: {ctx.changed: false}
+    edges: {next: triage}
+
+  triage:
+    type: DECIDE
+    policy: triage
+    save_as: ctx.triage
+    edges: {next: route_by_triage, unknown: handoff}
+
+  route_by_triage:
+    type: BRANCH
+    switch: ctx.triage.route
+    edges: {SETTINGS: check_settings, HARDWARE: check_hardware, default: handoff}
+
+  check_settings:
+    type: SUBGRAPH
+    graph: check_job_settings@1
+    edges: {EXPLAINED: done_explained, TICKET_NEEDED: open_ticket}
+
+  check_hardware:
+    type: SUBGRAPH
+    graph: check_hardware@1
+    save_as: ctx.result
+    edges: {EXPLAINED: done_explained, TICKET_NEEDED: open_ticket}
+
+  open_ticket:
+    type: SUBGRAPH
+    graph: open_ticket@1
+    input:
+      account: ctx.account
+      category: "'HARDWARE'"
+      detail: "ctx.concern + (has(ctx.result.signs) ? ' / ' + ctx.result.signs : '')"
+    save_as: ctx.ticket
+    edges: {OPENED: done_ticket, REUSED: done_ticket, DECLINED: done_declined, NOT_OPENED: done_declined}
+
+  handoff:
+    type: HANDOFF
+    queue: platform_support
+    reason_codes: "['SLOW_JOB_UNCLEAR']"
+    summary: handoff_summary
+    customer_message: handoff_customer
+    sla: 15m
+    edges: {release: done_explained, sla_breach: done_declined}
+
+  expired_close:
+    type: RESPOND
+    message: expired
+    edges: {next: done_expired}
+
+  done_explained:      {type: COMPLETE, outcome: EXPLAINED}
+  done_ticket:         {type: COMPLETE, outcome: TICKET}
+  done_declined:       {type: COMPLETE, outcome: NO_TICKET}
+  done_not_identified: {type: COMPLETE, outcome: NOT_IDENTIFIED}
+  done_expired:        {type: COMPLETE, outcome: EXPIRED}
+
+policies:
+  triage:
+    output:
+      route: {type: "enum[SETTINGS, HARDWARE, PERSON]"}
+      basis: {type: string}
+    rules:
+      - id: T1_CHANGED
+        when: "ctx.changed"
+        then: {route: "'SETTINGS'", basis: "'the settings changed'"}
+      - id: T2_ERRORS
+        when: "has(ctx.read) && ctx.read.symptom == 'ERRORS'"
+        then: {route: "'HARDWARE'", basis: "'errors were reported'"}
+      - id: T3_LOW_UTILISATION
+        when: "has(ctx.read) && ctx.read.symptom == 'LOW_UTILISATION'"
+        then: {route: "'SETTINGS'", basis: "'the GPU is idle'"}
+      - id: T4_OTHER
+        when: "true"
+        then: {route: "'PERSON'", basis: "'nothing points anywhere'"}
+    on_unknown: {route: "'HARDWARE'", basis: "'the symptom is not known'"}
+
+responses:
+  ask_changed:
+    mode: TEMPLATE
+    text: {en: {default: "Did you change the job's settings recently?"}}
+  handoff_customer:
+    mode: TEMPLATE
+    text: {en: {default: "I'm passing this to our platform team."}}
+  handoff_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Slow job of {{ ctx.account.account_id }}: {{ ctx.concern }}{% if ctx.triage is defined %} ({{ ctx.triage.basis }}){% endif %}"}}
+  expired:
+    mode: TEMPLATE
+    text: {en: {default: "We didn't hear back, so I've closed this. Message us any time to start again."}}
+
+prompts:
+  read_concern: |
+    The text is a customer's complaint about a job. Classify the symptom: LOW_UTILISATION when
+    the GPU is idle or busy only in part, ERRORS when the job reports errors, UNSURE otherwise.
+    Give your confidence from 0 to 1.

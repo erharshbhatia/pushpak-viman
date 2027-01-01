@@ -1,0 +1,704 @@
+{
+  "graph_id": "open_ticket",
+  "version": 1,
+  "kind": "SUBGRAPH",
+  "spec": {
+    "graph": {
+      "id": "open_ticket",
+      "version": 1,
+      "kind": "SUBGRAPH",
+      "title": "Open a support ticket",
+      "description": "Sort the problem, reuse a ticket the customer already has, or open exactly one after a yes",
+      "owner": "support-desk",
+      "connectors": [
+        "gpucloud"
+      ]
+    },
+    "intents": null,
+    "interface": {
+      "inputs": {
+        "account": {
+          "type": "gpucloud.Account",
+          "required": true
+        },
+        "instance_id": {
+          "type": "string",
+          "required": true
+        },
+        "problem": {
+          "type": "string",
+          "required": true
+        },
+        "concern": {
+          "type": "string",
+          "required": true
+        },
+        "findings": {
+          "type": "string",
+          "required": true
+        },
+        "answers": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "outputs": {
+        "ticket_id": {
+          "type": "string",
+          "required": true
+        },
+        "status": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "outcomes": [
+        "OPENED",
+        "REUSED",
+        "DECLINED",
+        "NOT_OPENED"
+      ]
+    },
+    "requires": null,
+    "params": {
+      "subject_memory": "GPU memory or driver errors",
+      "subject_heat": "GPU overheating",
+      "subject_slow": "Slow GPU job",
+      "subject_restart": "Restart failed",
+      "subject_review": "Engineer review",
+      "max_number_tries": 2
+    },
+    "types": {
+      "Sorted": {
+        "fields": {
+          "category": {
+            "type": "enum[HARDWARE, PERFORMANCE, OTHER]",
+            "required": true
+          },
+          "priority": {
+            "type": "enum[NORMAL, HIGH, URGENT]",
+            "required": true
+          },
+          "subject": {
+            "type": "string",
+            "required": true
+          }
+        }
+      }
+    },
+    "context": {
+      "sorted": {
+        "type": "local.Sorted",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "number": {
+        "type": "string",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "existing": {
+        "type": "gpucloud.Ticket",
+        "source": "ENTERPRISE",
+        "freshness": "NEAR",
+        "pii": false
+      },
+      "details": {
+        "type": "string",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "opened": {
+        "type": "gpucloud.Ticket",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      }
+    },
+    "entry": "sort_problem",
+    "defaults": null,
+    "nodes": {
+      "sort_problem": {
+        "edges": {
+          "next": "ask_existing",
+          "unknown": "handoff_unsorted"
+        },
+        "type": "DECIDE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "policy": "sorting",
+        "save_as": "ctx.sorted"
+      },
+      "ask_existing": {
+        "edges": {
+          "yes": "ask_number",
+          "no": "write_details"
+        },
+        "type": "CONFIRM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_existing",
+        "prompt_ttl": null
+      },
+      "ask_number": {
+        "edges": {
+          "next": "load_existing",
+          "exhausted": "write_details"
+        },
+        "type": "COLLECT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_number",
+        "prompt_ttl": null,
+        "retry_prompts": {
+          "2": "ask_number_retry"
+        },
+        "slot": {
+          "name": "number",
+          "type": "string",
+          "extract": "auto",
+          "pattern": "TCK-\\d{6}",
+          "validate": "value.matches('^TCK-[0-9]{6}$')"
+        },
+        "accept": [
+          "text"
+        ],
+        "max_attempts": "params.max_number_tries",
+        "save_as": "ctx.number"
+      },
+      "load_existing": {
+        "edges": {
+          "next": "still_open",
+          "business_error.NOT_FOUND": "ask_number",
+          "error": "handoff_unchecked"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": "The ticket as it is now",
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "existing": {
+            "tool": "tickets.get",
+            "input": {
+              "account_id": "input.account.account_id",
+              "ticket_id": "ctx.number"
+            },
+            "save_as": "ctx.existing",
+            "optional": false
+          }
+        },
+        "deadline": null
+      },
+      "still_open": {
+        "edges": {
+          "next": [
+            {
+              "when": "ctx.existing.status != 'RESOLVED' && ctx.existing.category == ctx.sorted.category",
+              "to": "tell_reused"
+            },
+            {
+              "when": null,
+              "to": "write_details"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "tell_reused": {
+        "edges": {
+          "next": "reused"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "reused"
+      },
+      "write_details": {
+        "edges": {
+          "next": "confirm_open"
+        },
+        "type": "SET",
+        "title": null,
+        "description": "Everything the engineers need, as text",
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.details": "input.problem + ' on ' + input.instance_id + ' | customer: ' + input.concern + ' | found: ' + input.findings + ' | answers: ' + (has(input.answers) ? input.answers : 'none')"
+        }
+      },
+      "confirm_open": {
+        "edges": {
+          "yes": "open",
+          "no": "tell_declined"
+        },
+        "type": "CONFIRM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "confirm_open",
+        "prompt_ttl": null
+      },
+      "open": {
+        "edges": {
+          "confirmed": "load_opened",
+          "failed": "tell_failed",
+          "unknown": "handoff_unknown"
+        },
+        "type": "ACT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "tool": "tickets.create",
+        "input": {
+          "account_id": "input.account.account_id",
+          "instance_id": "input.instance_id",
+          "category": "ctx.sorted.category",
+          "priority": "ctx.sorted.priority",
+          "subject": "ctx.sorted.subject",
+          "details": "ctx.details"
+        },
+        "idempotency_key": "input.account.account_id + ':' + input.instance_id + ':' + input.problem + ':' + traversal.id",
+        "requires_confirmation": true,
+        "correlate": null,
+        "save_as": "ctx.opened"
+      },
+      "load_opened": {
+        "edges": {
+          "next": "tell_opened",
+          "error": "tell_opened_short"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "existing": {
+            "tool": "tickets.get",
+            "input": {
+              "account_id": "input.account.account_id",
+              "ticket_id": "ctx.opened.ticket_id"
+            },
+            "save_as": "ctx.existing",
+            "optional": false
+          }
+        },
+        "deadline": null
+      },
+      "tell_opened": {
+        "edges": {
+          "next": "opened"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "opened"
+      },
+      "tell_opened_short": {
+        "edges": {
+          "next": "opened_short"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "opened_short"
+      },
+      "tell_declined": {
+        "edges": {
+          "next": "declined"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "declined"
+      },
+      "tell_failed": {
+        "edges": {
+          "next": "handoff_failed"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "open_failed"
+      },
+      "handoff_unknown": {
+        "edges": {
+          "release": "not_opened",
+          "sla_breach": "not_opened"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "support_desk",
+        "reason_codes": "['TICKET_OUTCOME_UNKNOWN']",
+        "summary": "unknown_summary",
+        "customer_message": "to_person",
+        "sla": "15m"
+      },
+      "handoff_failed": {
+        "edges": {
+          "release": "not_opened",
+          "sla_breach": "not_opened"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "support_desk",
+        "reason_codes": "['TICKET_REFUSED']",
+        "summary": "failed_summary",
+        "customer_message": "to_person",
+        "sla": "15m"
+      },
+      "handoff_unchecked": {
+        "edges": {
+          "release": "not_opened",
+          "sla_breach": "not_opened"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "support_desk",
+        "reason_codes": "['TICKET_CHECK_UNAVAILABLE']",
+        "summary": "unchecked_summary",
+        "customer_message": "to_person",
+        "sla": "15m"
+      },
+      "handoff_unsorted": {
+        "edges": {
+          "release": "not_opened",
+          "sla_breach": "not_opened"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "support_desk",
+        "reason_codes": "['PROBLEM_UNSORTED']",
+        "summary": "unsorted_summary",
+        "customer_message": "to_person",
+        "sla": "15m"
+      },
+      "opened": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "OPENED",
+        "output": {
+          "ticket_id": "ctx.opened.ticket_id",
+          "status": "ctx.existing.status"
+        }
+      },
+      "opened_short": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "OPENED",
+        "output": {
+          "ticket_id": "ctx.opened.ticket_id",
+          "status": "ctx.opened.status"
+        }
+      },
+      "reused": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "REUSED",
+        "output": {
+          "ticket_id": "ctx.existing.ticket_id",
+          "status": "ctx.existing.status"
+        }
+      },
+      "declined": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "DECLINED",
+        "output": {}
+      },
+      "not_opened": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "NOT_OPENED",
+        "output": {}
+      }
+    },
+    "policies": {
+      "sorting": {
+        "output": {
+          "category": {
+            "type": "enum[HARDWARE, PERFORMANCE, OTHER]",
+            "required": true
+          },
+          "priority": {
+            "type": "enum[NORMAL, HIGH, URGENT]",
+            "required": true
+          },
+          "subject": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "rules": [
+          {
+            "id": "S1_MEMORY",
+            "when": "input.problem == 'MEMORY_FAULT'",
+            "then": {
+              "category": "'HARDWARE'",
+              "priority": "'HIGH'",
+              "subject": "params.subject_memory"
+            }
+          },
+          {
+            "id": "S2_HEAT",
+            "when": "input.problem == 'OVERHEATING'",
+            "then": {
+              "category": "'HARDWARE'",
+              "priority": "'HIGH'",
+              "subject": "params.subject_heat"
+            }
+          },
+          {
+            "id": "S3_SLOW",
+            "when": "input.problem == 'SLOW_JOB'",
+            "then": {
+              "category": "'PERFORMANCE'",
+              "priority": "'NORMAL'",
+              "subject": "params.subject_slow"
+            }
+          },
+          {
+            "id": "S4_RESTART",
+            "when": "input.problem == 'RESTART_FAILED'",
+            "then": {
+              "category": "'HARDWARE'",
+              "priority": "'URGENT'",
+              "subject": "params.subject_restart"
+            }
+          },
+          {
+            "id": "S5_REVIEW",
+            "when": "true",
+            "then": {
+              "category": "'OTHER'",
+              "priority": "'NORMAL'",
+              "subject": "params.subject_review"
+            }
+          }
+        ],
+        "on_unknown": {
+          "category": "'OTHER'",
+          "priority": "'NORMAL'",
+          "subject": "''"
+        }
+      }
+    },
+    "responses": {
+      "ask_existing": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Do you already have a ticket for this problem?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "ask_number": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "What is its number? It looks like TCK-000001."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "ask_number_retry": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I can't find that ticket. Please check the number once more."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "reused": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Ticket {{ ctx.existing.ticket_id }} is still open ({{ ctx.existing.status | lower }}), so I won't open a second one.\nLatest note: {{ ctx.existing.last_update | default('none yet') }}\n"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "confirm_open": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I'd open a ticket \"{{ ctx.sorted.subject }}\" for {{ input.instance_id }} with everything we checked. Shall I?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "opened": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Ticket {{ ctx.opened.ticket_id }} is open with {{ ctx.sorted.priority | lower }} priority.\nOpened {{ ctx.existing.created_at | datetime }}. An engineer will write to you here.\n"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "opened_short": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Ticket {{ ctx.opened.ticket_id }} is open. An engineer will write to you here."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "declined": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Fine, no ticket. Tell me if you change your mind."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "open_failed": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The ticket system refused the ticket, so nothing was opened yet."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "to_person": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Someone from the support desk will take this over. They can see what we checked."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "unknown_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Ticket outcome unknown for {{ input.instance_id }}, {{ input.problem }}. {{ ctx.details }}"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "failed_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Ticket refused ({{ ctx.sorted.category }}) for {{ input.account.account_id }}. {{ ctx.details }}"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "unchecked_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Could not read ticket {{ ctx.number }} for {{ input.account.account_id }}. Problem: {{ input.problem }}."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "unsorted_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Unknown problem kind {{ input.problem }} for {{ input.instance_id }}. Findings: {{ input.findings }}"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {}
+  },
+  "layout": null
+}

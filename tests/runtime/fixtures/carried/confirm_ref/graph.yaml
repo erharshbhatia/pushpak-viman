@@ -1,0 +1,23 @@
+# Confirms a carried start input; `change` must clear the rejected value.
+graph: {id: confirm_ref, version: 1, kind: ROOT, title: Confirm the reference}
+intents:
+  - {id: confirm_ref, description: Confirm ref, examples: {en: ["confirm the reference"]}}
+context:
+  customer_ref: {type: string, source: CUSTOMER, freshness: 1h}
+accepts:
+  customer_ref: {}
+entry: ask_ref
+defaults: {prompt_ttl: 1h, on_prompt_expired: end}
+nodes:
+  ask_ref:
+    type: COLLECT
+    prompt: ask_ref
+    slot: {name: customer_ref, type: string}
+    max_attempts: 2
+    save_as: ctx.customer_ref
+    when_known: {mode: confirm, confirm_prompt: keep_ref}
+    edges: {next: end, exhausted: end}
+  end: {type: COMPLETE, outcome: DONE}
+responses:
+  ask_ref: {mode: TEMPLATE, text: {en: {default: "Which reference?"}}}
+  keep_ref: {mode: TEMPLATE, text: {en: {default: "Keep {{ ctx.customer_ref }}?"}}}

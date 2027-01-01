@@ -1,0 +1,32 @@
+# Test graph: a free-value question in the root graph, then
+# a yes/no question two called graphs deep (as a sign-in asked inside an account check).
+# Test-only names; no tenant concept.
+graph: {id: toy_view, version: 1, kind: ROOT, title: Toy view}
+intents:
+  - id: TOY_VIEW
+    description: Customer wants to see a document
+    examples: {en: ["show my document"]}
+    buttons: [menu.toy_view]
+requires: {channels: [CLI]}
+context:
+  number: {type: string, source: CUSTOMER}
+entry: ask_number
+defaults: {prompt_ttl: 24h, on_prompt_expired: done}
+nodes:
+  ask_number:
+    type: COLLECT
+    prompt: ask_number
+    slot: {name: number, type: string, extract: pattern, pattern: '^\d{10}$'}
+    max_attempts: 3
+    save_as: ctx.number
+    edges: {next: sign_in, exhausted: done}
+  sign_in:
+    type: SUBGRAPH
+    graph: toy_sign_in@1
+    input: {number: ctx.number}
+    edges: {SIGNED: shown, DECLINED: done}
+  shown: {type: RESPOND, message: shown, edges: {next: done}}
+  done: {type: COMPLETE, outcome: DONE}
+responses:
+  ask_number: {mode: TEMPLATE, text: {en: {default: "Your number?"}}}
+  shown: {mode: TEMPLATE, text: {en: {default: "Here is your document."}}}

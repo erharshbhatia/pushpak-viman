@@ -1,0 +1,71 @@
+# Test graph: a workflow that hands the case to the team (as a failed lookup does),
+# and that also lets the customer ask for a person from its question (`on_human_request`).
+# The other graphs of this directory are copies of `../graphs` (the emergency, the handoff
+# graph, and `toy_explain` as "another workflow").
+graph:
+  id: toy_lookup
+  version: 1
+  kind: ROOT
+  title: Toy lookup
+
+intents:
+  - id: TOY_LOOKUP
+    description: Customer wants a record looked up
+    examples: {en: ["look up my record"]}
+    buttons: [menu.toy_lookup]
+
+requires:
+  channels: [CLI]
+
+entry: confirm
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done
+  on_human_request: to_team
+
+nodes:
+  confirm:
+    type: CONFIRM
+    prompt: confirm
+    edges: {"yes": to_team, "no": done}
+
+  to_team:
+    type: HANDOFF
+    queue: support
+    reason_codes: "['LOOKUP_FAILED']"
+    summary: summary
+    customer_message: connecting
+    sla: 30m
+    edges: {release: back, sla_breach: breached}
+
+  back:
+    type: RESPOND
+    message: back
+    edges: {next: done}
+
+  breached:
+    type: RESPOND
+    message: breached
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: DONE
+
+responses:
+  confirm:
+    mode: TEMPLATE
+    text: {en: {default: "Shall I look up your record?"}}
+  summary:
+    mode: TEMPLATE
+    text: {en: {default: "The record lookup did not find it."}}
+  connecting:
+    mode: TEMPLATE
+    text: {en: {default: "I couldn't find it, so I've passed this to our team."}}
+  back:
+    mode: TEMPLATE
+    text: {en: {default: "Our team has finished with your record."}}
+  breached:
+    mode: TEMPLATE
+    text: {en: {default: "Sorry, nobody is free right now."}}

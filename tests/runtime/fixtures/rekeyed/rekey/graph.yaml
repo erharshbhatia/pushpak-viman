@@ -1,0 +1,44 @@
+# A keyed event wait whose hint path can walk back into it for another reference:
+# "yes" sets a new reference before walking back, "no" walks back for the same one.
+graph: {id: rekey, version: 1, kind: ROOT, title: Wait again for a new reference}
+intents:
+  - {id: rekey, description: Wait again for a new reference, examples: {en: ["again"]}}
+params:
+  event_wait: 1h
+context:
+  ref: {type: string, source: COMPUTED}
+  event: {type: "map<string, string>", source: ENTERPRISE}
+entry: first_ref
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+nodes:
+  first_ref:
+    type: SET
+    set: {ctx.ref: "'ref-1'"}
+    edges: {next: await_event}
+  await_event:
+    type: WAIT_EVENT
+    description: waiting for the confirmation
+    source: callback
+    key: ctx.ref
+    timeout: params.event_wait
+    hints: [nudge]
+    save_as: ctx.event
+    edges:
+      next: got_event
+      timeout: timed_out
+      hint.nudge: ask_again
+  ask_again:
+    type: CONFIRM
+    prompt: ask_again
+    edges: {"yes": second_ref, "no": await_event}
+  second_ref:
+    type: SET
+    set: {ctx.ref: "'ref-2'"}
+    edges: {next: await_event}
+  got_event: {type: RESPOND, message: got, edges: {next: done}}
+  done: {type: COMPLETE, outcome: RECEIVED}
+  timed_out: {type: COMPLETE, outcome: TIMED_OUT}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask_again: {mode: TEMPLATE, text: {en: {default: "Start again with a new reference?"}}}
+  got: {mode: TEMPLATE, text: {en: {default: "Received: {{ ctx.event.status }}."}}}

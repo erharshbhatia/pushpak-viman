@@ -1,0 +1,46 @@
+# The `waits` graph, allowing a request for a person.
+graph: {id: human_waits, version: 1, kind: ROOT, title: Wait with a person}
+intents:
+  - {id: human_waits, description: Wait with a person, examples: {en: ["wait person"]}}
+params:
+  event_wait: 1h
+context:
+  event: {type: "map<string, string>", source: ENTERPRISE}
+entry: ask_go
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired, on_human_request: to_person}
+nodes:
+  ask_go:
+    type: CONFIRM
+    prompt: ask_go
+    edges: {"yes": await_event, "no": gave_up}
+  await_event:
+    type: WAIT_EVENT
+    description: waiting for the confirmation
+    source: callback
+    key: "'ref-1'"
+    timeout: params.event_wait
+    hints: [nudge]
+    save_as: ctx.event
+    edges:
+      next: got_event
+      timeout: timed_out
+      hint.nudge: saw_hint
+      turn: tell_status
+  tell_status: {type: RESPOND, message: status, edges: {next: await_event}}
+  saw_hint: {type: INFORM, message: hint_seen, edges: {next: await_event}}
+  got_event: {type: RESPOND, message: got, edges: {next: done}}
+  timed_out: {type: RESPOND, message: timeout_msg, edges: {next: gave_up}}
+  done: {type: COMPLETE, outcome: RECEIVED}
+  gave_up: {type: COMPLETE, outcome: TIMED_OUT}
+  expired: {type: RESPOND, message: expired, edges: {next: closed}}
+  closed: {type: COMPLETE, outcome: EXPIRED}
+  to_person: {type: RESPOND, message: person, edges: {next: with_person}}
+  with_person: {type: COMPLETE, outcome: PERSON}
+responses:
+  person: {mode: TEMPLATE, text: {en: {default: "Connecting you to a person."}}}
+  ask_go: {mode: TEMPLATE, text: {en: {default: "Start waiting?"}}}
+  status: {mode: TEMPLATE, text: {en: {default: "Still waiting for the confirmation."}}}
+  hint_seen: {mode: TEMPLATE, text: {en: {default: "We got an early hint; still confirming."}}}
+  got: {mode: TEMPLATE, text: {en: {default: "Received: {{ ctx.event.status }}."}}}
+  timeout_msg: {mode: TEMPLATE, text: {en: {default: "No confirmation arrived in time."}}}
+  expired: {mode: TEMPLATE, text: {en: {default: "Expired."}}}

@@ -1,0 +1,153 @@
+# emergency@1: smoke, fire, water or an injury in the data hall. A handmade UI fixture.
+graph:
+  id: emergency
+  version: 1
+  kind: ROOT
+  title: Data-hall emergency
+  description: Safety advice first, an urgent ticket when the account is known, then a person at once
+  owner: site-safety
+  connectors: [gpucloud]
+
+intents:
+  - id: DATA_HALL_EMERGENCY
+    description: Smoke, fire, water, sparks or an injured person in a data hall or rack
+    examples:
+      en:
+        - "There is smoke coming from my rack"
+        - "Water is dripping on the servers"
+        - "I see sparks behind the cabinet"
+        - "The fire alarm is on in the data hall"
+        - "Someone got hurt moving a server"
+        - "It smells like something is burning in cage 4"
+    buttons: [menu.emergency]
+
+requires:
+  channels: [WEB, WHATSAPP, CLI]
+
+params:
+  place_wait: 2m
+  person_sla: 5m
+
+context:
+  danger:  {type: string,           source: CUSTOMER}
+  place:   {type: string,           source: CUSTOMER, pii: true}
+  account: {type: gpucloud.Account, source: ENTERPRISE, freshness: SLOW}
+  ticket:  {type: gpucloud.Ticket,  source: ENTERPRISE}
+
+entry: note_danger
+
+defaults:
+  prompt_ttl: 10m
+  on_prompt_expired: expired_close
+
+nodes:
+  note_danger:
+    type: SET
+    set: {ctx.danger: "has(turn.text) && size(turn.text) > 0 ? turn.text : 'emergency button'"}
+    edges: {next: safety_first}
+
+  safety_first:
+    type: INFORM
+    message: safety_first
+    edges: {next: ask_place}
+
+  # Optional: nothing waits for the answer.
+  ask_place:
+    type: COLLECT
+    prompt: ask_place
+    prompt_ttl: params.place_wait
+    slot: {name: place, type: string, extract: none, validate: "size(value) > 0"}
+    max_attempts: 1
+    save_as: ctx.place
+    edges: {next: find_contact, exhausted: no_place, timeout: no_place}
+
+  no_place:
+    type: SET
+    set: {ctx.place: "'unknown'"}
+    edges: {next: find_contact}
+
+  find_contact:
+    type: FETCH
+    calls:
+      account: {tool: accounts.find, input: {identifier: conversation.contact.mobile}, save_as: ctx.account}
+    deadline: 3s
+    edges: {next: open_urgent_ticket, error: call_person}
+
+  open_urgent_ticket:
+    type: ACT
+    tool: tickets.create
+    input:
+      account_id: ctx.account.account_id
+      category: "'SAFETY'"
+      priority: "'URGENT'"
+      subject: "'Emergency reported in chat'"
+      details: "'Reported: ' + ctx.danger + ' | place: ' + ctx.place"
+    idempotency_key: "ctx.account.account_id + ':' + traversal.id + ':EMERGENCY'"
+    save_as: ctx.ticket
+    edges: {confirmed: tell_ticket, failed: call_person, unknown: call_person}
+
+  tell_ticket:
+    type: RESPOND
+    message: ticket_opened
+    edges: {next: call_person_with_ticket}
+
+  call_person_with_ticket:
+    type: HANDOFF
+    queue: site_safety
+    reason_codes: "['DATA_HALL_EMERGENCY']"
+    summary: person_summary_ticket
+    customer_message: person_coming
+    sla: params.person_sla
+    edges: {release: done_handled, sla_breach: tell_still_calling}
+
+  call_person:
+    type: HANDOFF
+    queue: site_safety
+    reason_codes: "['DATA_HALL_EMERGENCY', 'NO_TICKET']"
+    summary: person_summary
+    customer_message: person_coming
+    sla: params.person_sla
+    edges: {release: done_handled, sla_breach: tell_still_calling}
+
+  tell_still_calling:
+    type: RESPOND
+    message: still_calling
+    edges: {next: done_no_answer}
+
+  expired_close:
+    type: RESPOND
+    message: expired
+    edges: {next: done_expired}
+
+  done_handled:   {type: COMPLETE, outcome: HANDLED}
+  done_no_answer: {type: COMPLETE, outcome: NO_ANSWER}
+  done_expired:   {type: COMPLETE, outcome: EXPIRED}
+
+responses:
+  safety_first:
+    mode: TEMPLATE
+    text:
+      en:
+        default: |
+          Leave the data hall now and keep others out. Don't touch racks, cables or water on the floor. If there is fire or someone is hurt, call the emergency services first.
+  ask_place:
+    mode: TEMPLATE
+    text: {en: {default: "Which hall and rack is it? If you don't know, just say so; I'm calling the safety team either way."}}
+  ticket_opened:
+    mode: TEMPLATE
+    text: {en: {default: "Urgent ticket {{ ctx.ticket.ticket_id }} is open ({{ ctx.ticket.status | lower }})."}}
+  person_coming:
+    mode: TEMPLATE
+    text: {en: {default: "The site safety team is being called right now. Stay outside the hall."}}
+  person_summary_ticket:
+    mode: TEMPLATE
+    text: {en: {default: "EMERGENCY: '{{ ctx.danger }}'. Place: {{ ctx.place }}. Ticket {{ ctx.ticket.ticket_id }} for {{ ctx.account.account_id }}."}}
+  person_summary:
+    mode: TEMPLATE
+    text: {en: {default: "EMERGENCY: '{{ ctx.danger }}'. Place: {{ ctx.place }}. No ticket could be opened; contact {{ conversation.contact.mobile | default('unknown') }}."}}
+  still_calling:
+    mode: TEMPLATE
+    text: {en: {default: "We are still calling the safety team. If anyone is in danger, call the emergency services now."}}
+  expired:
+    mode: TEMPLATE
+    text: {en: {default: "I closed this chat. If the danger is not over, write again or call the emergency services."}}

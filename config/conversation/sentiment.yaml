@@ -1,0 +1,42 @@
+# Mood signals: what the reading model looks for in a message, how sure it must be, and how our
+# own lines then sound. A signal only changes tone. It never routes, escalates, starts an
+# emergency or gives priority.
+#
+# Write principles here, not sample messages. Raise `version` when a text changes: it is part of
+# the reading's prompt reference.
+#   means          what to look for, in any language or script; keep it short
+#   threshold      below this confidence the signal does nothing
+#   tone           how a line should sound
+#   repeat_at      from this many messages in one conversation the signal counts as repeated
+#   repeated_tone  replaces `tone` from then on
+version: 1
+enabled: true
+signals:
+  frustration:
+    means: >-
+      annoyed, angry or fed up. A calm report of a problem does not count, and a bare insult is
+      abuse, not this.
+    threshold: 0.7
+    tone: >-
+      Calm and plain. Acknowledge in a few words that this is a nuisance, then get to the help.
+      Not cheerful.
+    repeat_at: 2
+    repeated_tone: >-
+      The customer has been upset more than once. Very short and calm, straight to the help. Not
+      cheerful, and no repeated apology.
+  dispute:
+    means: >-
+      says that something we told, charged or recorded is wrong, or that they already did what we
+      ask. Correcting a detail they gave does not count.
+    threshold: 0.7
+    tone: >-
+      Take the concern seriously without arguing. Do not say or hint who is right, and do not
+      confirm the claim.
+  distress:
+    means: >-
+      worried or in urgent need, for example about lost work. Only wanting something quickly does
+      not count.
+    threshold: 0.7
+    tone: >-
+      Steady, kind and direct. Show that the worry is understood. No promise of a time, a priority
+      or a result.

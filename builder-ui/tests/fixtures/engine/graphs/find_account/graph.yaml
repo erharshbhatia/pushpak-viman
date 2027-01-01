@@ -1,0 +1,176 @@
+# find_account@1: which Akasha Compute account the customer means. A handmade UI fixture.
+graph:
+  id: find_account
+  version: 1
+  kind: SUBGRAPH
+  title: Find the customer's account
+  description: Find the account from the contact's email, or ask for an account ID
+  owner: support-desk
+  connectors: [gpucloud]
+
+interface:
+  inputs:
+    purpose: {type: string, required: false}
+  outputs:
+    account: {type: gpucloud.Account}
+    checked: {type: "enum[NONE, KNOWN_CONTACT, GIVEN_ID]"}
+  outcomes: [FOUND, NOT_FOUND]
+
+params:
+  max_id_tries: 3
+
+types:
+  ScreenshotRead:
+    fields:
+      account_id: {type: string}
+      confidence: {type: decimal}
+
+context:
+  matches:    {type: "list<gpucloud.Account>", source: ENTERPRISE, freshness: SLOW}
+  matched:    {type: gpucloud.Account,         source: ENTERPRISE, freshness: SLOW}
+  account:    {type: gpucloud.Account,         source: ENTERPRISE}
+  account_id: {type: string,                   source: CUSTOMER, pii: true}
+  screenshot: {type: local.ScreenshotRead,     source: MODEL}
+  link:       {type: string,                   source: ENTERPRISE}
+
+entry: look_up_contact
+
+nodes:
+  look_up_contact:
+    type: FETCH
+    description: The account registered for the address the customer writes from
+    calls:
+      matched: {tool: accounts.find, input: {identifier: conversation.contact.mobile}, save_as: ctx.matched}
+    edges: {next: list_matches, business_error.NOT_FOUND: ask_id, error: ask_id}
+
+  list_matches:
+    type: SET
+    set: {ctx.matches: "[ctx.matched]"}
+    edges: {next: route_matches}
+
+  route_matches:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "count(ctx.matches) == 1", to: confirm_account}
+        - {when: "count(ctx.matches) > 1 && count(ctx.matches) < 6", to: choose_account}
+        - {to: ask_id}
+
+  confirm_account:
+    type: CONFIRM
+    prompt: confirm_account
+    edges: {yes: use_match, no: ask_id}
+
+  use_match:
+    type: SET
+    set: {ctx.account: "ctx.matches[0]"}
+    edges: {next: remember_customer}
+
+  choose_account:
+    type: CHOOSE
+    prompt: choose_account
+    options: ctx.matches
+    option_id: "item.account_id"
+    option_label: account_option
+    extra_options: [{id: none_of_these, label: none_of_these}]
+    save_as: ctx.account
+    edges: {next: remember_customer, option.none_of_these: ask_id}
+
+  ask_id:
+    type: COLLECT
+    prompt: ask_id
+    retry_prompts: {2: ask_id_where, 3: ask_id_screenshot}
+    slot:
+      name: account_id
+      type: string
+      extract: auto
+      pattern: "AK-\\d{4}"
+      validate: "value.matches('^AK-[0-9]{4}$')"
+    accept: [text, attachment]
+    max_attempts: params.max_id_tries
+    save_as: ctx.account_id
+    edges: {next: check_id, attachment: read_screenshot, exhausted: handoff_unknown}
+
+  read_screenshot:
+    type: EXTRACT
+    from: turn.attachments[0]
+    prompt: read_screenshot
+    schema: local.ScreenshotRead
+    min_confidence: 0.75
+    save_as: ctx.screenshot
+    edges: {next: use_screenshot, low_confidence: ask_id, error: handoff_unknown}
+
+  use_screenshot:
+    type: SET
+    set: {ctx.account_id: "ctx.screenshot.account_id"}
+    edges: {next: check_id}
+
+  check_id:
+    type: FETCH
+    description: An ID nobody has counts as one more try on ask_id
+    calls:
+      account: {tool: accounts.find, input: {identifier: ctx.account_id}, save_as: ctx.account}
+    edges: {next: remember_customer, business_error.NOT_FOUND: ask_id, error: handoff_unknown}
+
+  remember_customer:
+    type: ACT
+    description: Never blocks the customer, so every result goes on
+    tool: engine.contact.link_customer
+    input: {contact: conversation.contact.id, customer_ref: "'gpuaccount:' + ctx.account.account_id"}
+    idempotency_key: "conversation.contact.id + ':' + ctx.account.account_id"
+    save_as: ctx.link
+    edges: {confirmed: found, failed: found, unknown: found}
+
+  found:
+    type: COMPLETE
+    outcome: FOUND
+    output: {account: ctx.account, checked: "has(ctx.account_id) ? 'GIVEN_ID' : 'KNOWN_CONTACT'"}
+
+  handoff_unknown:
+    type: HANDOFF
+    queue: support_desk
+    reason_codes: "['ACCOUNT_UNKNOWN']"
+    summary: handoff_summary
+    customer_message: handoff_customer
+    sla: 15m
+    edges: {release: not_found, sla_breach: not_found}
+
+  not_found:
+    type: COMPLETE
+    outcome: NOT_FOUND
+    output: {checked: "'NONE'"}
+
+responses:
+  confirm_account:
+    mode: TEMPLATE
+    text: {en: {default: "Are you writing about {{ ctx.matches[0].company }}, account {{ ctx.matches[0].account_id | mask(4) }}?"}}
+  choose_account:
+    mode: TEMPLATE
+    text: {en: {default: "You are a contact for {{ ctx.matches | length }} accounts. Which one do you mean?"}}
+  account_option:
+    mode: TEMPLATE
+    text: {en: {default: "{{ item.company }} · {{ item.account_id | mask(4) }}"}}
+  none_of_these:
+    mode: TEMPLATE
+    text: {en: {default: "None of these"}}
+  ask_id:
+    mode: TEMPLATE
+    text: {en: {default: "What is your account ID? It looks like AK-1001."}}
+  ask_id_where:
+    mode: TEMPLATE
+    text: {en: {default: "I don't know that one. You'll find the ID at the top right of the Akasha Compute dashboard."}}
+  ask_id_screenshot:
+    mode: TEMPLATE
+    text: {en: {default: "Still not found. Check the ID once more, or send a screenshot of your dashboard and I'll read it."}}
+  handoff_customer:
+    mode: TEMPLATE
+    text: {en: {default: "I can't find your account, so I'm bringing in someone from the support desk."}}
+  handoff_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Account unknown after {{ params.max_id_tries }} tries. Last ID given: {% if ctx.account_id is defined %}{{ ctx.account_id }}{% else %}none{% endif %}."}}
+
+prompts:
+  read_screenshot: |
+    The image is a screenshot of a cloud dashboard. Find the account ID; it starts with "AK-".
+    Return it exactly as shown with your confidence from 0 to 1. If you cannot read one, return
+    a confidence below 0.4.

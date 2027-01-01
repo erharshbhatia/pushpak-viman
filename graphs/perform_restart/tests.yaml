@@ -1,0 +1,73 @@
+# Buttons, and typed answers given as the reading the model would make, so no scenario needs a
+# model.
+scenarios:
+  - id: R1
+    title: Confirmed, restarted, and the signed callback says it succeeded
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {account_id: "AK-1001", instance_id: "gpu-nil-01", name: "vision-train", reason: "Test"}
+    script:
+      - expect: {status: AWAITING_INPUT, says: ["Shall I restart it now?"]}
+      - user: {button: "yes"}
+      - expect: {status: WAITING_EVENT, cursor: perform_restart/await_restart, says: ["has started"]}
+      - event: {source: instance_operation, key: "$operation.operation_id", status: SUCCEEDED}
+      - expect: {status: COMPLETED, says: ["has restarted"]}
+    assert: {outcome: RESTARTED, tool_calls: {instances.restart: 1}, created: {operations: 1}}
+
+  - id: R2
+    title: Declined; nothing is restarted
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {account_id: "AK-1001", instance_id: "gpu-nil-01", name: "vision-train", reason: "Test"}
+    script:
+      - user: {button: "no"}
+      - expect: {status: COMPLETED, says: ["I won't restart"]}
+    assert: {outcome: DECLINED, tool_calls: {instances.restart: 0}, created: {operations: 0}}
+
+  - id: R3
+    title: The callback says the restart failed
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {account_id: "AK-1001", instance_id: "gpu-nil-01", name: "vision-train", reason: "Test"}
+    script:
+      - user: {button: "yes"}
+      - event: {source: instance_operation, key: "$operation.operation_id", status: FAILED}
+      - expect: {status: COMPLETED, says: ["did not succeed"], never_says: ["has restarted"]}
+    assert: {outcome: FAILED}
+
+  - id: R4
+    title: The callback is lost; the status is read once after the wait
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {account_id: "AK-1001", instance_id: "gpu-nil-01", name: "vision-train", reason: "Test"}
+    script:
+      - user: {button: "yes"}
+      - event: {source: instance_operation, key: "$operation.operation_id", status: SUCCEEDED, mode: settle}
+      - expect: {status: WAITING_EVENT}
+      - advance: 10m
+      - expect: {status: COMPLETED, last_edge: timeout, says: ["has restarted"]}
+    assert: {outcome: RESTARTED, tool_calls: {instances.get_operation: 1}}
+
+  - id: R5
+    title: Still running after the wait; the customer is told it is not confirmed
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {account_id: "AK-1001", instance_id: "gpu-nil-01", name: "vision-train", reason: "Test"}
+    script:
+      - user: {button: "yes"}
+      - advance: 10m
+      - expect: {status: COMPLETED, says: ["can't confirm yet"], never_says: ["has restarted. You"]}
+    assert: {outcome: UNCONFIRMED}
+
+  - id: R6
+    title: The reply to the restart is lost; it is found again and restarted only once
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {account_id: "AK-1001", instance_id: "gpu-nil-01", name: "vision-train", reason: "Test"}
+    script:
+      - fault: {tool: instances.restart, kind: lost_reply}
+      - user: {button: "yes"}
+      - expect: {status: WAITING_EVENT, says: ["has started"]}
+      - event: {source: instance_operation, key: "$operation.operation_id", status: SUCCEEDED}
+      - expect: {status: COMPLETED}
+    assert: {outcome: RESTARTED, created: {operations: 1}}

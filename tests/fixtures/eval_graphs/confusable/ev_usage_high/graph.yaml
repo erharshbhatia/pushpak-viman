@@ -1,0 +1,51 @@
+# Eval fixture: a complaint that usage or charges are higher than
+# expected. It shares words with `ev_hours_give`; the complaint belongs here (or is
+# clarified between the two), never to reporting hours. Only its 7th example names the
+# GPU hours, so a reader that sees fewer examples would miss it.
+graph:
+  id: ev_usage_high
+  version: 1
+  kind: ROOT
+  title: Higher GPU charges than expected
+
+intents:
+  - id: EV_USAGE_HIGH
+    description: The customer says their GPU charges are higher than expected, their usage jumped, or the amount looks wrong
+    examples:
+      en:
+        - "Why are my GPU charges so high?"
+        - "My GPU charges are too high this month"
+        - "My usage doubled this month"
+        - "The amount looks wrong"
+        - "I got a very high GPU charge"
+        - "Why am I being charged more this month?"
+        - "I think my GPU hours are counted wrong, the charge is too much"
+        - "Why did my usage jump this month?"
+        - "I didn't run that many jobs, why this charge?"
+    buttons: [menu.ev_usage_high]
+
+requires:
+  channels: [CLI]
+
+context: {}
+
+entry: tell
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done
+
+nodes:
+  tell:
+    type: INFORM
+    message: looking
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: TOLD
+
+responses:
+  looking:
+    mode: TEMPLATE
+    text: {en: {default: "I will look into why your charges are higher than expected."}}

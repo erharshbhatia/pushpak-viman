@@ -1,0 +1,73 @@
+# sim_pick@1 — a harness test graph for per-answer exits on CHOOSE and node titles: buttons only (no model). RETRY and STOP have their own exits; CHANGE follows `next`.
+graph:
+  id: sim_pick
+  version: 1
+  kind: ROOT
+  title: Simulator answer exits test
+  owner: simulator
+
+intents:
+  - id: SIM_PICK
+    description: Harness test intent
+    examples:
+      en: ["sim pick test"]
+
+requires:
+  assurance: L0
+  channels: [CLI]
+
+context:
+  pick: {type: string, source: CUSTOMER}
+
+entry: ask
+
+defaults:
+  prompt_ttl: 24h
+  on_prompt_expired: done_expired
+
+nodes:
+  ask:
+    type: CHOOSE
+    title: Retry, change or stop?
+    prompt: ask
+    choices: [RETRY, CHANGE, STOP]
+    save_as: ctx.pick
+    edges:
+      choice.RETRY: tell_retry
+      choice.STOP: tell_stop
+      next: tell_change
+
+  tell_retry:
+    type: RESPOND
+    title: Say we try again
+    message: retry
+    edges: {next: done}
+
+  tell_change:
+    type: RESPOND
+    title: Say we change it
+    message: change
+    edges: {next: done}
+
+  tell_stop:
+    type: RESPOND
+    title: Say we stop
+    message: stop
+    edges: {next: done}
+
+  done: {type: COMPLETE, outcome: DONE}
+  done_expired: {type: COMPLETE, outcome: EXPIRED}
+
+responses:
+  ask:
+    mode: TEMPLATE
+    text: {en: {default: "Retry, change or stop?"}}
+  retry:
+    mode: TEMPLATE
+    text: {en: {default: "Trying again."}}
+  change:
+    mode: TEMPLATE
+    text: {en: {default: "Changing it."}}
+  stop:
+    mode: TEMPLATE
+    text: {en: {default: "Stopping here."}}

@@ -1,0 +1,2 @@
+# Allow-list for scripts/check_domain_words.py. Keep it small; every entry needs a reason.
+# Format: <path glob relative to repo root> <word>  # reason

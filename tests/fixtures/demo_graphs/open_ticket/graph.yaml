@@ -1,0 +1,100 @@
+# open_ticket@1: one ticket per issue. An open ticket of the same category is reused; otherwise
+# the customer confirms, and exactly one is created.
+graph:
+  id: open_ticket
+  version: 1
+  kind: SUBGRAPH
+  title: Open or reuse a ticket
+  description: Reuse an open ticket of the same category, or create exactly one
+  owner: platform-support
+  connectors: [reserve]
+
+interface:
+  inputs:
+    account:  {type: reserve.Account}
+    category: {type: "enum[HARDWARE, NETWORK, COST]"}
+    detail:   {type: string}
+  outputs:
+    ticket_id: {type: string}
+  outcomes: [OPENED, REUSED, DECLINED, NOT_OPENED]
+
+context:
+  tickets:  {type: list<reserve.Ticket>, source: ENTERPRISE, freshness: NEAR}
+  existing: {type: reserve.Ticket,       source: ENTERPRISE}
+  created:  {type: reserve.Ticket,       source: ENTERPRISE}
+
+entry: list_tickets
+
+nodes:
+  list_tickets:
+    type: FETCH
+    calls:
+      tickets: {tool: tickets.list, input: {account_id: input.account.account_id}, save_as: ctx.tickets}
+    edges: {next: route_existing, error: handoff}
+
+  route_existing:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.tickets.exists(t, t.open && t.category == input.category)", to: pick_existing}
+        - {to: confirm_ticket}
+
+  pick_existing:
+    type: SET
+    set: {ctx.existing: "ctx.tickets.filter(t, t.open && t.category == input.category)[0]"}
+    edges: {next: tell_reused}
+
+  tell_reused:
+    type: RESPOND
+    message: reused
+    edges: {next: reused}
+
+  confirm_ticket:
+    type: CONFIRM
+    prompt: confirm_ticket
+    edges: {yes: create_ticket, no: declined}
+
+  create_ticket:
+    type: ACT
+    tool: tickets.create
+    input: {account_id: input.account.account_id, category: input.category, detail: input.detail}
+    idempotency_key: "input.account.account_id + ':' + input.category + ':' + traversal.id"
+    requires_confirmation: true
+    save_as: ctx.created
+    edges: {confirmed: tell_opened, failed: handoff, unknown: handoff}
+
+  tell_opened:
+    type: RESPOND
+    message: opened
+    edges: {next: opened}
+
+  handoff:
+    type: HANDOFF
+    queue: platform_support
+    reason_codes: "['TICKET_NOT_OPENED']"
+    summary: handoff_summary
+    customer_message: handoff_customer
+    sla: 15m
+    edges: {release: not_opened, sla_breach: not_opened}
+
+  opened:     {type: COMPLETE, outcome: OPENED, output: {ticket_id: ctx.created.ticket_id}}
+  reused:     {type: COMPLETE, outcome: REUSED, output: {ticket_id: ctx.existing.ticket_id}}
+  declined:   {type: COMPLETE, outcome: DECLINED}
+  not_opened: {type: COMPLETE, outcome: NOT_OPENED}
+
+responses:
+  reused:
+    mode: TEMPLATE
+    text: {en: {default: "Ticket {{ ctx.existing.ticket_id }} is already open for this."}}
+  confirm_ticket:
+    mode: TEMPLATE
+    text: {en: {default: "Shall I open a ticket for this with our support team?"}}
+  opened:
+    mode: TEMPLATE
+    text: {en: {default: "Ticket {{ ctx.created.ticket_id }} is open. Our team will write to you here."}}
+  handoff_customer:
+    mode: TEMPLATE
+    text: {en: {default: "I couldn't open the ticket, so I'm connecting you to our support team."}}
+  handoff_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Ticket not opened for {{ input.account.account_id }} ({{ input.category }}): {{ input.detail }}"}}

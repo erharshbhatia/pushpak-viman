@@ -1,0 +1,36 @@
+# Rule fixture: v026_template_reads_missing_field (a warning: a message reads a field its
+# saved value's type does not have; the graph stays valid). `ctx.update.status` and the
+# list and string reads are fine.
+graph: {id: main, version: 1, kind: ROOT, title: v026_template_reads_missing_field}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  update: {type: local.Update, source: COMPUTED}
+types:
+  Update:
+    fields:
+      status: {type: string}
+      ticket: {type: local.Ticket}
+      notes: {type: "list<string>"}
+  Ticket:
+    fields:
+      ticket_no: {type: string}
+entry: init
+nodes:
+  init:
+    type: SET
+    set: {ctx.update: "{'status': 'OPEN', 'ticket': {'ticket_no': 'TKT-1'}, 'notes': []}"}
+    edges: {next: tell}
+  tell: {type: INFORM, message: tell, edges: {next: done}}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  tell:
+    mode: TEMPLATE
+    text:
+      en:
+        default: "{{ ctx.update.status }} {{ ctx.update.ticket.ticket_number }} {{ ctx.update.notes | length }}"
+        web: "{{ ctx.update.stauts }} {{ ctx.update.ticket.ticket_no }}"

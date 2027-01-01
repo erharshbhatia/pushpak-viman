@@ -1,0 +1,45 @@
+# Harness tests for `start_inputs:`: buttons, and a constructed reading for "menu",
+# so no turn needs a model.
+scenarios:
+  - id: C1
+    title: Carried values skip the reference and confirm the period
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    start_inputs:
+      customer_ref: {value: "C-42"}
+      period: {value: PREVIOUS}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: SIM_CARRY}
+      - expect: {status: AWAITING_INPUT, cursor: pick, says: ["Use the PREVIOUS period?"], ctx: {customer_ref: C-42}}
+      - user: {button: keep}
+      - expect: {status: COMPLETED, says: ["Done for C-42."], ctx: {which: PREVIOUS}}
+    assert:
+      outcome: DONE
+      visit_count: {ask_ref: 1, pick: 2}
+
+  - id: C2
+    title: Changing the carried period asks the period question
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    start_inputs:
+      customer_ref: {value: "C-42"}
+      period: {value: PREVIOUS}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: SIM_CARRY}
+      - user: {button: change}
+      - expect: {status: AWAITING_INPUT, cursor: pick, says: ["Which period?"]}
+      - user: {button: CURRENT}
+      - expect: {status: COMPLETED, ctx: {which: CURRENT}}
+    assert:
+      outcome: DONE
+
+  - id: C3
+    title: Without start inputs every question is asked
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: SIM_CARRY}
+      - expect: {status: AWAITING_INPUT, cursor: ask_ref, says: ["Which reference?"]}

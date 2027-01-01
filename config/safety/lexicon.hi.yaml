@@ -1,0 +1,54 @@
+# Hindi words of danger in a data centre, in Devanagari and typed in Latin letters. A draft: a
+# native speaker should review it before real use. Same rules as the English list.
+language: hi
+version: 1
+categories:
+  fire:
+    - आग
+    - आग लग*
+    - जलने की बदबू
+    - जलने की गंध
+    - सर्वर जल*
+    - रैक जल*
+    - धमाका
+    - विस्फोट
+    - aag
+    - aag lag*
+    - jalne ki badbu
+    - jalne ki smell
+    - server jal*
+    - rack jal*
+    - dhamaka
+  smoke:
+    - धुआँ
+    - धुआं
+    - dhuan
+    - dhuaan
+  sparks:
+    - चिंगारी
+    - चिंगारियाँ
+    - शॉर्ट सर्किट
+    - chingari
+    - chingariyan
+    - short circuit
+  shock:
+    - करंट लग*
+    - बिजली का झटका
+    - नंगा तार
+    - current lag*
+    - bijli ka jhatka
+    - nanga taar
+  gas_or_flood:
+    - गैस लीक
+    - पानी भर*
+    - gas leak
+    - paani bhar*
+  injury:
+    - बेहोश
+    - घायल
+    - चोट लग*
+    - साँस नहीं
+    - behosh
+    - ghayal
+    - chot lag*
+    - saans nahi

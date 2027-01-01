@@ -1,0 +1,2624 @@
+{
+  "enums": {
+    "fact_sources": [
+      "ENTERPRISE",
+      "CUSTOMER",
+      "MODEL",
+      "COMPUTED"
+    ],
+    "freshness_classes": [
+      "NEAR",
+      "REALTIME",
+      "SLOW",
+      "STATIC"
+    ],
+    "target_environments": [
+      "local",
+      "uat",
+      "prod"
+    ],
+    "graph_kinds": [
+      "ROOT",
+      "SUBGRAPH"
+    ],
+    "op_classes": [
+      "READ",
+      "WRITE_IDEMPOTENT",
+      "WRITE_RECONCILABLE",
+      "WRITE_UNSAFE"
+    ]
+  },
+  "eventSources": [
+    {
+      "name": "instance_operation",
+      "kind": "AUTHORITATIVE",
+      "correlation_source": "instance_operation",
+      "payload_model": "connectors_gpucloud.models:InstanceOperationEvent",
+      "payload_fields": [
+        "event_id",
+        "operation_id",
+        "instance_id",
+        "status",
+        "occurred_at",
+        "detail"
+      ],
+      "title": "Restart updates from the data centre",
+      "payload_type": "gpucloud.InstanceOperationEvent",
+      "status_field": "status",
+      "statuses": [
+        {
+          "value": "IN_PROGRESS",
+          "label": "In progress"
+        },
+        {
+          "value": "SUCCEEDED",
+          "label": "Finished"
+        },
+        {
+          "value": "FAILED",
+          "label": "Failed"
+        }
+      ]
+    },
+    {
+      "name": "maintenance",
+      "kind": "AUTHORITATIVE",
+      "correlation_source": "maintenance",
+      "payload_model": "fixture_connector:MaintenanceUpdate",
+      "payload_fields": [
+        "event_id",
+        "ticket_id",
+        "status",
+        "status_page",
+        "occurred_at"
+      ],
+      "title": "Maintenance updates from the data centre",
+      "payload_type": "fixture.MaintenanceUpdate",
+      "status_field": "status",
+      "statuses": [
+        {
+          "value": "PLANNED",
+          "label": "Planned"
+        },
+        {
+          "value": "ENGINEER_ASSIGNED",
+          "label": "Engineer assigned"
+        },
+        {
+          "value": "IN_PROGRESS",
+          "label": "Work in progress"
+        },
+        {
+          "value": "FAULT_FOUND",
+          "label": "Fault found"
+        },
+        {
+          "value": "TESTING",
+          "label": "Being tested"
+        },
+        {
+          "value": "DONE",
+          "label": "Finished"
+        }
+      ]
+    },
+    {
+      "name": "rack_monitor",
+      "kind": "HINT",
+      "correlation_source": "instance_operation",
+      "payload_model": "fixture_connector:RackSignal",
+      "payload_fields": [
+        "id",
+        "operation_id",
+        "status",
+        "occurred_at"
+      ],
+      "title": "Signals from the rack monitor",
+      "payload_type": "fixture.RackSignal",
+      "status_field": "status",
+      "statuses": []
+    }
+  ],
+  "functions": [
+    {
+      "name": "count",
+      "arity": 1,
+      "namespace": null,
+      "may_return_unknown": false,
+      "doc": ""
+    },
+    {
+      "name": "duration",
+      "arity": 1,
+      "namespace": null,
+      "may_return_unknown": false,
+      "doc": ""
+    },
+    {
+      "name": "first",
+      "arity": 1,
+      "namespace": null,
+      "may_return_unknown": true,
+      "doc": ""
+    },
+    {
+      "name": "gpucloud.is_account_id",
+      "arity": 1,
+      "namespace": "gpucloud",
+      "may_return_unknown": false,
+      "doc": ""
+    },
+    {
+      "name": "gpucloud.is_customer_identifier",
+      "arity": 1,
+      "namespace": "gpucloud",
+      "may_return_unknown": false,
+      "doc": ""
+    },
+    {
+      "name": "last",
+      "arity": 1,
+      "namespace": null,
+      "may_return_unknown": true,
+      "doc": ""
+    },
+    {
+      "name": "mask",
+      "arity": 2,
+      "namespace": null,
+      "may_return_unknown": false,
+      "doc": ""
+    },
+    {
+      "name": "pct_change",
+      "arity": 2,
+      "namespace": null,
+      "may_return_unknown": true,
+      "doc": ""
+    },
+    {
+      "name": "sort_by",
+      "arity": 2,
+      "namespace": null,
+      "may_return_unknown": true,
+      "doc": ""
+    },
+    {
+      "name": "within",
+      "arity": 3,
+      "namespace": null,
+      "may_return_unknown": false,
+      "doc": ""
+    }
+  ],
+  "subgraphs": [
+    {
+      "ref": "check_memory_errors@1",
+      "graph_id": "check_memory_errors",
+      "version": 1,
+      "title": "Check GPU memory errors",
+      "description": "Tell a failing GPU from a job that runs out of memory",
+      "inputs": [
+        {
+          "name": "health",
+          "type": "gpucloud.InstanceHealth",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "target",
+          "type": "gpucloud.Instance",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "answers",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "findings",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "problem",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outcomes": [
+        "FIXED",
+        "NEEDS_TICKET",
+        "UNCLEAR",
+        "NOT_MEMORY"
+      ]
+    },
+    {
+      "ref": "check_slowdown@1",
+      "graph_id": "check_slowdown",
+      "version": 1,
+      "title": "Check a slow GPU",
+      "description": "Tell heat from a job that keeps the GPU waiting, and try the fixes one at a time",
+      "inputs": [
+        {
+          "name": "health",
+          "type": "gpucloud.InstanceHealth",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "target",
+          "type": "gpucloud.Instance",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "answers",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "findings",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "problem",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outcomes": [
+        "FIXED",
+        "NEEDS_TICKET",
+        "UNCLEAR"
+      ]
+    },
+    {
+      "ref": "collect_feedback@1",
+      "graph_id": "collect_feedback",
+      "version": 1,
+      "title": "Collect feedback",
+      "description": "Ask for a score from 1 to 5 and an optional note, and save both",
+      "inputs": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": false,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "topic",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outputs": [],
+      "outcomes": [
+        "DONE"
+      ]
+    },
+    {
+      "ref": "find_account@1",
+      "graph_id": "find_account",
+      "version": 1,
+      "title": "Find the customer's account",
+      "description": "Find the account from the contact's email, or ask for an account ID",
+      "inputs": [
+        {
+          "name": "purpose",
+          "type": "string",
+          "required": false,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "account",
+          "type": "gpucloud.Account",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "checked",
+          "type": "enum[NONE, KNOWN_CONTACT, GIVEN_ID]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outcomes": [
+        "FOUND",
+        "NOT_FOUND"
+      ]
+    },
+    {
+      "ref": "handoff@1",
+      "graph_id": "handoff",
+      "version": 1,
+      "title": "Talk to an engineer",
+      "description": "Offer to keep helping once, then bring in a support engineer",
+      "inputs": [
+        {
+          "name": "topic",
+          "type": "string",
+          "required": false,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outputs": [],
+      "outcomes": [
+        "STAYED",
+        "WITH_ENGINEER"
+      ]
+    },
+    {
+      "ref": "open_ticket@1",
+      "graph_id": "open_ticket",
+      "version": 1,
+      "title": "Open a support ticket",
+      "description": "Sort the problem, reuse a ticket the customer already has, or open exactly one after a yes",
+      "inputs": [
+        {
+          "name": "account",
+          "type": "gpucloud.Account",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "answers",
+          "type": "string",
+          "required": false,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "concern",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "findings",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "instance_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "problem",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "ticket_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outcomes": [
+        "OPENED",
+        "REUSED",
+        "DECLINED",
+        "NOT_OPENED"
+      ]
+    },
+    {
+      "ref": "resolution_check@1",
+      "graph_id": "resolution_check",
+      "version": 1,
+      "title": "Check whether the problem is solved",
+      "description": "Ask whether the advice helped, and hand back the next check that was not tried",
+      "inputs": [
+        {
+          "name": "checks",
+          "type": "list<string>",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "topic",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "tried",
+          "type": "list<string>",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "next_check",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "tried",
+          "type": "list<string>",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outcomes": [
+        "SOLVED",
+        "TRY_NEXT",
+        "OUT_OF_CHECKS"
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "name": "accounts.find",
+      "package": "gpucloud",
+      "op_class": "READ",
+      "inputs": [
+        {
+          "name": "identifier",
+          "type": "string",
+          "required": true,
+          "title": "Email, phone or account ID",
+          "description": "What identifies the customer: the registered email address, the registered phone number, or an account ID such as AK-1001.",
+          "enum_labels": {}
+        }
+      ],
+      "output": "gpucloud.Account",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [
+        "NOT_FOUND"
+      ],
+      "title": "Find an account",
+      "description": "Finds the customer's account from a registered email address, a registered phone number, or an account ID. Returns the company, the contact and the support plan.",
+      "group": "Accounts",
+      "identity_inputs": [
+        "identifier"
+      ],
+      "business_error_labels": {
+        "NOT_FOUND": "Akasha Compute has no record of this"
+      },
+      "callbacks": []
+    },
+    {
+      "name": "billing.get_usage_summary",
+      "package": "gpucloud",
+      "op_class": "READ",
+      "inputs": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": true,
+          "title": "Account ID",
+          "description": "The Akasha Compute account the data belongs to, such as AK-1001.",
+          "enum_labels": {}
+        },
+        {
+          "name": "period",
+          "type": "enum[CURRENT_MONTH, LAST_MONTH]",
+          "required": false,
+          "title": "Period",
+          "description": "This month so far, or the whole of last month.",
+          "enum_labels": {
+            "CURRENT_MONTH": "This month so far",
+            "LAST_MONTH": "Last month"
+          }
+        }
+      ],
+      "output": "gpucloud.UsageSummary",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [
+        "NOT_FOUND"
+      ],
+      "title": "Get usage and cost",
+      "description": "GPU hours and cost of the account for this month so far or for last month, in total and per GPU type, with the hours that were billed while the GPUs were idle.",
+      "group": "Usage & cost",
+      "identity_inputs": [
+        "account_id"
+      ],
+      "business_error_labels": {
+        "NOT_FOUND": "Akasha Compute has no record of this"
+      },
+      "callbacks": []
+    },
+    {
+      "name": "capacity.list",
+      "package": "gpucloud",
+      "op_class": "READ",
+      "inputs": [
+        {
+          "name": "gpu_type",
+          "type": "enum[H100, A100, L40S]",
+          "required": false,
+          "title": "GPU type",
+          "description": "Only this GPU type. Empty: every type.",
+          "enum_labels": {
+            "H100": "NVIDIA H100",
+            "A100": "NVIDIA A100",
+            "L40S": "NVIDIA L40S"
+          }
+        },
+        {
+          "name": "region",
+          "type": "string",
+          "required": false,
+          "title": "Region",
+          "description": "Only this region, such as mumbai-1. Empty: every region.",
+          "enum_labels": {}
+        }
+      ],
+      "output": "list<gpucloud.GpuCapacity>",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [],
+      "title": "Check free GPU capacity",
+      "description": "How many GPUs are free right now, by GPU type and region. It is about the data centre, not about what the account is allowed to run (see the account's quotas).",
+      "group": "Capacity & quotas",
+      "identity_inputs": [],
+      "business_error_labels": {},
+      "callbacks": []
+    },
+    {
+      "name": "engine.contact.link_customer",
+      "package": "engine",
+      "op_class": "WRITE_IDEMPOTENT",
+      "inputs": [
+        {
+          "name": "contact",
+          "type": "string",
+          "required": true,
+          "title": "Contact",
+          "description": "The customer's contact on this channel (the conversation's contact id).",
+          "enum_labels": {}
+        },
+        {
+          "name": "customer_ref",
+          "type": "string",
+          "required": true,
+          "title": "Customer reference",
+          "description": "The account the customer confirmed, so next time they are recognised.",
+          "enum_labels": {}
+        }
+      ],
+      "output": null,
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [],
+      "title": "Remember who the customer is",
+      "description": "Links the customer's contact to the account they confirmed.",
+      "group": "Contacts",
+      "identity_inputs": [
+        "contact",
+        "customer_ref"
+      ],
+      "business_error_labels": {},
+      "callbacks": []
+    },
+    {
+      "name": "engine.contact.set_phone",
+      "package": "engine",
+      "op_class": "WRITE_IDEMPOTENT",
+      "inputs": [
+        {
+          "name": "mobile",
+          "type": "string",
+          "required": true,
+          "title": "Mobile number",
+          "description": "The mobile number the customer gave; account lookups use it from now on.",
+          "enum_labels": {}
+        }
+      ],
+      "output": null,
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [],
+      "title": "Remember the customer's mobile number",
+      "description": "Records the mobile number the customer gave in this conversation.",
+      "group": "Contacts",
+      "identity_inputs": [
+        "mobile"
+      ],
+      "business_error_labels": {},
+      "callbacks": []
+    },
+    {
+      "name": "engine.counter.get",
+      "package": "engine",
+      "op_class": "READ",
+      "inputs": [
+        {
+          "name": "namespace",
+          "type": "string",
+          "required": true,
+          "title": "What is counted",
+          "description": "A name for the kind of thing counted, e.g. failed_identifications.",
+          "enum_labels": {}
+        },
+        {
+          "name": "subject",
+          "type": "string",
+          "required": true,
+          "title": "Counted for",
+          "description": "Who or what the count belongs to, e.g. the customer or the conversation.",
+          "enum_labels": {}
+        }
+      ],
+      "output": "engine.Counter",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [],
+      "title": "Read a count",
+      "description": "How many times something was counted in its period (0 if never).",
+      "group": "Counters",
+      "identity_inputs": [
+        "namespace",
+        "subject"
+      ],
+      "business_error_labels": {},
+      "callbacks": []
+    },
+    {
+      "name": "engine.counter.increment",
+      "package": "engine",
+      "op_class": "WRITE_IDEMPOTENT",
+      "inputs": [
+        {
+          "name": "event_ref",
+          "type": "string",
+          "required": true,
+          "title": "Event reference",
+          "description": "A reference unique to the event being counted, so the same event counts once.",
+          "enum_labels": {}
+        },
+        {
+          "name": "namespace",
+          "type": "string",
+          "required": true,
+          "title": "What is counted",
+          "description": "A name for the kind of thing counted, e.g. failed_identifications.",
+          "enum_labels": {}
+        },
+        {
+          "name": "subject",
+          "type": "string",
+          "required": true,
+          "title": "Counted for",
+          "description": "Who or what the count belongs to, e.g. the customer or the conversation.",
+          "enum_labels": {}
+        },
+        {
+          "name": "window",
+          "type": "duration",
+          "required": true,
+          "title": "Counting period",
+          "description": "Only events within this period count (a rolling window, e.g. 24h).",
+          "enum_labels": {}
+        }
+      ],
+      "output": "engine.Counter",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [],
+      "title": "Add one to a count",
+      "description": "Counts an event once within the counting period and returns the new count.",
+      "group": "Counters",
+      "identity_inputs": [
+        "namespace",
+        "subject",
+        "event_ref"
+      ],
+      "business_error_labels": {},
+      "callbacks": []
+    },
+    {
+      "name": "engine.counter.reset",
+      "package": "engine",
+      "op_class": "WRITE_IDEMPOTENT",
+      "inputs": [
+        {
+          "name": "namespace",
+          "type": "string",
+          "required": true,
+          "title": "What is counted",
+          "description": "A name for the kind of thing counted, e.g. failed_identifications.",
+          "enum_labels": {}
+        },
+        {
+          "name": "subject",
+          "type": "string",
+          "required": true,
+          "title": "Counted for",
+          "description": "Who or what the count belongs to, e.g. the customer or the conversation.",
+          "enum_labels": {}
+        }
+      ],
+      "output": "engine.Counter",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [],
+      "title": "Reset a count",
+      "description": "Sets a count back to zero.",
+      "group": "Counters",
+      "identity_inputs": [
+        "namespace",
+        "subject"
+      ],
+      "business_error_labels": {},
+      "callbacks": []
+    },
+    {
+      "name": "feedback.submit",
+      "package": "gpucloud",
+      "op_class": "WRITE_IDEMPOTENT",
+      "inputs": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": false,
+          "title": "Account ID",
+          "description": "The customer's account, when it is known.",
+          "enum_labels": {}
+        },
+        {
+          "name": "comment",
+          "type": "string",
+          "required": false,
+          "title": "Comment",
+          "description": "The customer's own words, if any.",
+          "enum_labels": {}
+        },
+        {
+          "name": "rating",
+          "type": "int",
+          "required": true,
+          "title": "Rating",
+          "description": "From 1 (poor) to 5 (excellent).",
+          "enum_labels": {}
+        },
+        {
+          "name": "topic",
+          "type": "string",
+          "required": true,
+          "title": "Topic",
+          "description": "What the feedback is about.",
+          "enum_labels": {}
+        }
+      ],
+      "output": "gpucloud.FeedbackSaved",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [],
+      "title": "Save the customer's feedback",
+      "description": "Saves a rating from 1 to 5 and an optional comment.",
+      "group": "Support",
+      "identity_inputs": [
+        "account_id",
+        "topic"
+      ],
+      "business_error_labels": {},
+      "callbacks": []
+    },
+    {
+      "name": "incidents.list_active",
+      "package": "gpucloud",
+      "op_class": "READ",
+      "inputs": [
+        {
+          "name": "region",
+          "type": "string",
+          "required": false,
+          "title": "Region",
+          "description": "Only incidents in this region, such as mumbai-1. Empty: every region.",
+          "enum_labels": {}
+        }
+      ],
+      "output": "list<gpucloud.Incident>",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [],
+      "title": "List active incidents",
+      "description": "Known incidents that are still open, in one region or in all of them, with the affected GPU types and the time of the next update. Use it to tell a problem of the data centre from a problem of one instance.",
+      "group": "Incidents",
+      "identity_inputs": [],
+      "business_error_labels": {},
+      "callbacks": []
+    },
+    {
+      "name": "instances.get_health",
+      "package": "gpucloud",
+      "op_class": "READ",
+      "inputs": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": true,
+          "title": "Account ID",
+          "description": "The Akasha Compute account the data belongs to, such as AK-1001.",
+          "enum_labels": {}
+        },
+        {
+          "name": "instance_id",
+          "type": "string",
+          "required": true,
+          "title": "Instance ID",
+          "description": "The GPU instance, such as gpu-nil-01. It must belong to the account.",
+          "enum_labels": {}
+        }
+      ],
+      "output": "gpucloud.InstanceHealth",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [
+        "NOT_FOUND"
+      ],
+      "title": "Check an instance's GPU health",
+      "description": "Live telemetry of one instance, per GPU: utilisation, memory, temperature, thermal throttling, corrected and uncorrected ECC memory errors, and NVIDIA Xid driver errors. Use it first when an instance is slow, unreachable or failing jobs.",
+      "group": "Instances",
+      "identity_inputs": [
+        "account_id"
+      ],
+      "business_error_labels": {
+        "NOT_FOUND": "Akasha Compute has no record of this"
+      },
+      "callbacks": []
+    },
+    {
+      "name": "instances.get_operation",
+      "package": "gpucloud",
+      "op_class": "READ",
+      "inputs": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": true,
+          "title": "Account ID",
+          "description": "The Akasha Compute account the data belongs to, such as AK-1001.",
+          "enum_labels": {}
+        },
+        {
+          "name": "operation_id",
+          "type": "string",
+          "required": true,
+          "title": "Operation ID",
+          "description": "The operation a restart returned, such as op-000001.",
+          "enum_labels": {}
+        }
+      ],
+      "output": "gpucloud.InstanceOperation",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [
+        "NOT_FOUND"
+      ],
+      "title": "Check how a restart is going",
+      "description": "Whether a restart that was already requested is in progress, finished or failed. Needs the operation ID the restart returned.",
+      "group": "Instances",
+      "identity_inputs": [
+        "account_id"
+      ],
+      "business_error_labels": {
+        "NOT_FOUND": "Akasha Compute has no record of this"
+      },
+      "callbacks": []
+    },
+    {
+      "name": "instances.list",
+      "package": "gpucloud",
+      "op_class": "READ",
+      "inputs": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": true,
+          "title": "Account ID",
+          "description": "The Akasha Compute account the data belongs to, such as AK-1001.",
+          "enum_labels": {}
+        }
+      ],
+      "output": "list<gpucloud.Instance>",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [
+        "NOT_FOUND"
+      ],
+      "title": "List the account's GPU instances",
+      "description": "Every GPU instance of the account with its GPU type, number of GPUs, region and current status. Use it to see what the customer runs or whether several instances have a problem at the same time.",
+      "group": "Instances",
+      "identity_inputs": [
+        "account_id"
+      ],
+      "business_error_labels": {
+        "NOT_FOUND": "Akasha Compute has no record of this"
+      },
+      "callbacks": []
+    },
+    {
+      "name": "instances.list_events",
+      "package": "gpucloud",
+      "op_class": "READ",
+      "inputs": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": true,
+          "title": "Account ID",
+          "description": "The Akasha Compute account the data belongs to, such as AK-1001.",
+          "enum_labels": {}
+        },
+        {
+          "name": "hours",
+          "type": "int",
+          "required": false,
+          "title": "Hours to look back",
+          "description": "How many hours of events to return, up to 168 (7 days).",
+          "enum_labels": {}
+        },
+        {
+          "name": "instance_id",
+          "type": "string",
+          "required": true,
+          "title": "Instance ID",
+          "description": "The GPU instance, such as gpu-nil-01. It must belong to the account.",
+          "enum_labels": {}
+        }
+      ],
+      "output": "list<gpucloud.InstanceEvent>",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [
+        "NOT_FOUND"
+      ],
+      "title": "List recent events of an instance",
+      "description": "What happened on one instance in the last hours, newest first: restarts, driver errors, throttling, lost network. Use it to find when a problem began and what came before it.",
+      "group": "Instances",
+      "identity_inputs": [
+        "account_id"
+      ],
+      "business_error_labels": {
+        "NOT_FOUND": "Akasha Compute has no record of this"
+      },
+      "callbacks": []
+    },
+    {
+      "name": "instances.restart",
+      "package": "gpucloud",
+      "op_class": "WRITE_RECONCILABLE",
+      "inputs": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": true,
+          "title": "Account ID",
+          "description": "The Akasha Compute account the data belongs to, such as AK-1001.",
+          "enum_labels": {}
+        },
+        {
+          "name": "instance_id",
+          "type": "string",
+          "required": true,
+          "title": "Instance ID",
+          "description": "The GPU instance, such as gpu-nil-01. It must belong to the account.",
+          "enum_labels": {}
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "required": true,
+          "title": "Reason",
+          "description": "Why the restart is needed, for the data-centre team.",
+          "enum_labels": {}
+        }
+      ],
+      "output": "gpucloud.InstanceOperation",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [
+        "INSTANCE_STOPPED",
+        "NOT_FOUND",
+        "OPERATION_IN_PROGRESS"
+      ],
+      "title": "Restart an instance",
+      "description": "Restarts one GPU instance. Running jobs stop. The restart takes a few minutes; an update arrives when it finishes or fails.",
+      "group": "Instances",
+      "identity_inputs": [
+        "account_id",
+        "instance_id"
+      ],
+      "business_error_labels": {
+        "NOT_FOUND": "Akasha Compute has no record of this",
+        "OPERATION_IN_PROGRESS": "Another operation on this instance is still running",
+        "INSTANCE_STOPPED": "The instance is stopped, so it cannot be restarted"
+      },
+      "callbacks": [
+        {
+          "source": "instance_operation",
+          "reference": "operation_id",
+          "title": "Restart updates from the data centre"
+        }
+      ]
+    },
+    {
+      "name": "knowledge.search",
+      "package": "gpucloud",
+      "op_class": "READ",
+      "inputs": [
+        {
+          "name": "limit",
+          "type": "int",
+          "required": false,
+          "title": "Most articles",
+          "description": "How many articles to return.",
+          "enum_labels": {}
+        },
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "title": "What to look for",
+          "description": "Keywords or a short question, e.g. 'Xid 79' or 'GPU temperature high'.",
+          "enum_labels": {}
+        }
+      ],
+      "output": "list<gpucloud.KnowledgeArticle>",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [],
+      "title": "Search the help articles",
+      "description": "Published guidance on error codes, overheating, memory errors, restarts, quotas and cost. Use it to explain a code or to find the recommended fix. Returns an empty list when nothing matches.",
+      "group": "Help articles",
+      "identity_inputs": [],
+      "business_error_labels": {},
+      "callbacks": []
+    },
+    {
+      "name": "quotas.list",
+      "package": "gpucloud",
+      "op_class": "READ",
+      "inputs": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": true,
+          "title": "Account ID",
+          "description": "The Akasha Compute account the data belongs to, such as AK-1001.",
+          "enum_labels": {}
+        }
+      ],
+      "output": "list<gpucloud.Quota>",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [
+        "NOT_FOUND"
+      ],
+      "title": "List the account's GPU quotas",
+      "description": "How many GPUs of each type the account may run in each region, and how many it runs now. Use it when a customer cannot start another GPU.",
+      "group": "Capacity & quotas",
+      "identity_inputs": [
+        "account_id"
+      ],
+      "business_error_labels": {
+        "NOT_FOUND": "Akasha Compute has no record of this"
+      },
+      "callbacks": []
+    },
+    {
+      "name": "quotas.request_increase",
+      "package": "gpucloud",
+      "op_class": "WRITE_IDEMPOTENT",
+      "inputs": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": true,
+          "title": "Account ID",
+          "description": "The Akasha Compute account the data belongs to, such as AK-1001.",
+          "enum_labels": {}
+        },
+        {
+          "name": "quota_id",
+          "type": "string",
+          "required": true,
+          "title": "Quota",
+          "description": "The quota to raise, from the account's list of quotas.",
+          "enum_labels": {}
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "required": true,
+          "title": "Reason",
+          "description": "What the extra GPUs are for, in the customer's own words.",
+          "enum_labels": {}
+        },
+        {
+          "name": "requested_limit",
+          "type": "int",
+          "required": true,
+          "title": "New limit",
+          "description": "The total number of GPUs wanted.",
+          "enum_labels": {}
+        }
+      ],
+      "output": "gpucloud.QuotaIncrease",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [
+        "LIMIT_NOT_HIGHER",
+        "NOT_FOUND",
+        "REQUEST_ALREADY_OPEN"
+      ],
+      "title": "Ask for a higher GPU quota",
+      "description": "Sends a request to raise one GPU quota to the capacity team, who review it. The limit does not change until they approve it.",
+      "group": "Capacity & quotas",
+      "identity_inputs": [
+        "account_id",
+        "quota_id",
+        "requested_limit"
+      ],
+      "business_error_labels": {
+        "NOT_FOUND": "Akasha Compute has no record of this",
+        "REQUEST_ALREADY_OPEN": "A request to raise this quota is already open",
+        "LIMIT_NOT_HIGHER": "The new limit is not above the current one"
+      },
+      "callbacks": []
+    },
+    {
+      "name": "tickets.create",
+      "package": "gpucloud",
+      "op_class": "WRITE_IDEMPOTENT",
+      "inputs": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": true,
+          "title": "Account ID",
+          "description": "The Akasha Compute account the data belongs to, such as AK-1001.",
+          "enum_labels": {}
+        },
+        {
+          "name": "category",
+          "type": "enum[HARDWARE, PERFORMANCE, NETWORK, BILLING, SAFETY, OTHER]",
+          "required": true,
+          "title": "Category",
+          "description": "What the ticket is about.",
+          "enum_labels": {
+            "HARDWARE": "Hardware",
+            "PERFORMANCE": "Performance",
+            "NETWORK": "Network",
+            "BILLING": "Billing",
+            "SAFETY": "Safety",
+            "OTHER": "Something else"
+          }
+        },
+        {
+          "name": "details",
+          "type": "string",
+          "required": true,
+          "title": "Details",
+          "description": "What happened and what was checked.",
+          "enum_labels": {}
+        },
+        {
+          "name": "instance_id",
+          "type": "string",
+          "required": false,
+          "title": "Instance ID",
+          "description": "The GPU instance the ticket is about, if it is about one.",
+          "enum_labels": {}
+        },
+        {
+          "name": "priority",
+          "type": "enum[NORMAL, HIGH, URGENT]",
+          "required": false,
+          "title": "Priority",
+          "description": "How urgent it is.",
+          "enum_labels": {
+            "NORMAL": "Normal",
+            "HIGH": "High",
+            "URGENT": "Urgent"
+          }
+        },
+        {
+          "name": "subject",
+          "type": "string",
+          "required": true,
+          "title": "Subject",
+          "description": "One line for the support team.",
+          "enum_labels": {}
+        }
+      ],
+      "output": "gpucloud.Ticket",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [
+        "NOT_FOUND"
+      ],
+      "title": "Open a support ticket",
+      "description": "Opens a ticket for the support engineers and returns its number.",
+      "group": "Support",
+      "identity_inputs": [
+        "account_id",
+        "instance_id",
+        "category"
+      ],
+      "business_error_labels": {
+        "NOT_FOUND": "Akasha Compute has no record of this"
+      },
+      "callbacks": []
+    },
+    {
+      "name": "tickets.get",
+      "package": "gpucloud",
+      "op_class": "READ",
+      "inputs": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": true,
+          "title": "Account ID",
+          "description": "The Akasha Compute account the data belongs to, such as AK-1001.",
+          "enum_labels": {}
+        },
+        {
+          "name": "ticket_id",
+          "type": "string",
+          "required": true,
+          "title": "Ticket number",
+          "description": "The support ticket, such as TCK-000001.",
+          "enum_labels": {}
+        }
+      ],
+      "output": "gpucloud.Ticket",
+      "readiness": {
+        "local": "READY",
+        "uat": "READY",
+        "prod": "READY"
+      },
+      "business_errors": [
+        "NOT_FOUND"
+      ],
+      "title": "Check a support ticket",
+      "description": "The status, priority and latest note of one support ticket of the account. Needs the ticket number.",
+      "group": "Support",
+      "identity_inputs": [
+        "account_id"
+      ],
+      "business_error_labels": {
+        "NOT_FOUND": "Akasha Compute has no record of this"
+      },
+      "callbacks": []
+    }
+  ],
+  "types": [
+    {
+      "name": "engine.Counter",
+      "namespace": "engine",
+      "fields": [
+        {
+          "name": "count",
+          "type": "int",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "last_event_at",
+          "type": "datetime",
+          "required": false,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "last_event_ref",
+          "type": "string",
+          "required": false,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "window_started_at",
+          "type": "datetime",
+          "required": false,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ]
+    },
+    {
+      "name": "fixture.MaintenanceUpdate",
+      "namespace": "fixture",
+      "fields": [
+        {
+          "name": "event_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "occurred_at",
+          "type": "datetime",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "status",
+          "type": "enum[PLANNED, ENGINEER_ASSIGNED, IN_PROGRESS, FAULT_FOUND, TESTING, DONE]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "PLANNED": "Planned",
+            "ENGINEER_ASSIGNED": "Engineer assigned",
+            "IN_PROGRESS": "Work in progress",
+            "FAULT_FOUND": "Fault found",
+            "TESTING": "Being tested",
+            "DONE": "Finished"
+          }
+        },
+        {
+          "name": "status_page",
+          "type": "string",
+          "required": false,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "ticket_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ]
+    },
+    {
+      "name": "fixture.RackSignal",
+      "namespace": "fixture",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "occurred_at",
+          "type": "datetime",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "operation_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.Account",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "title": "Company",
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "contact_name",
+          "type": "string",
+          "required": true,
+          "title": "Contact name",
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "email",
+          "type": "string",
+          "required": true,
+          "title": "Email",
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "phone",
+          "type": "string",
+          "required": true,
+          "title": "Phone",
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "plan",
+          "type": "enum[STARTUP, BUSINESS, ENTERPRISE]",
+          "required": true,
+          "title": "Support plan",
+          "description": null,
+          "enum_labels": {
+            "STARTUP": "Startup",
+            "BUSINESS": "Business",
+            "ENTERPRISE": "Enterprise"
+          }
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.FeedbackSaved",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "feedback_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.GpuCapacity",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "available_gpus",
+          "type": "int",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "gpu_type",
+          "type": "enum[H100, A100, L40S]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "H100": "NVIDIA H100",
+            "A100": "NVIDIA A100",
+            "L40S": "NVIDIA L40S"
+          }
+        },
+        {
+          "name": "level",
+          "type": "enum[AVAILABLE, LIMITED, FULL]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "AVAILABLE": "Available",
+            "LIMITED": "Limited",
+            "FULL": "Full"
+          }
+        },
+        {
+          "name": "region",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.GpuHealth",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "ecc_corrected",
+          "type": "int",
+          "required": true,
+          "title": null,
+          "description": "Corrected memory errors in the last 24 hours",
+          "enum_labels": {}
+        },
+        {
+          "name": "ecc_uncorrected",
+          "type": "int",
+          "required": true,
+          "title": null,
+          "description": "Uncorrected memory errors in the last 24 hours; any is serious",
+          "enum_labels": {}
+        },
+        {
+          "name": "index",
+          "type": "int",
+          "required": true,
+          "title": null,
+          "description": "Position of the GPU in the instance, from 0",
+          "enum_labels": {}
+        },
+        {
+          "name": "memory_used_pct",
+          "type": "int",
+          "required": true,
+          "title": "Memory used %",
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "temperature_c",
+          "type": "int",
+          "required": true,
+          "title": "Temperature °C",
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "thermal_throttling",
+          "type": "bool",
+          "required": true,
+          "title": null,
+          "description": "The GPU lowered its clocks because of heat",
+          "enum_labels": {}
+        },
+        {
+          "name": "utilisation_pct",
+          "type": "int",
+          "required": true,
+          "title": "Utilisation %",
+          "description": null,
+          "enum_labels": {}
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.Incident",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "affected_gpu_types",
+          "type": "list<enum[H100, A100, L40S]>",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "H100": "NVIDIA H100",
+            "A100": "NVIDIA A100",
+            "L40S": "NVIDIA L40S"
+          }
+        },
+        {
+          "name": "incident_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "next_update_at",
+          "type": "datetime",
+          "required": false,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "region",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "severity",
+          "type": "enum[MINOR, MAJOR, CRITICAL]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "MINOR": "Minor",
+            "MAJOR": "Major",
+            "CRITICAL": "Critical"
+          }
+        },
+        {
+          "name": "started_at",
+          "type": "datetime",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "status",
+          "type": "enum[INVESTIGATING, IDENTIFIED, MONITORING]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "INVESTIGATING": "Investigating",
+            "IDENTIFIED": "Cause found",
+            "MONITORING": "Monitoring"
+          }
+        },
+        {
+          "name": "summary",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.Instance",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "gpu_count",
+          "type": "int",
+          "required": true,
+          "title": "Number of GPUs",
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "gpu_type",
+          "type": "enum[H100, A100, L40S]",
+          "required": true,
+          "title": "GPU type",
+          "description": null,
+          "enum_labels": {
+            "H100": "NVIDIA H100",
+            "A100": "NVIDIA A100",
+            "L40S": "NVIDIA L40S"
+          }
+        },
+        {
+          "name": "instance_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "title": "Name",
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "region",
+          "type": "string",
+          "required": true,
+          "title": "Region",
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "status",
+          "type": "enum[RUNNING, DEGRADED, RESTARTING, UNREACHABLE, STOPPED]",
+          "required": true,
+          "title": "Status",
+          "description": null,
+          "enum_labels": {
+            "RUNNING": "Running",
+            "DEGRADED": "Running with problems",
+            "RESTARTING": "Restarting",
+            "UNREACHABLE": "Not reachable",
+            "STOPPED": "Stopped"
+          }
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.InstanceEvent",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "event_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "instance_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": "A short code, e.g. THERMAL_THROTTLE or DRIVER_ERROR",
+          "enum_labels": {}
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "occurred_at",
+          "type": "datetime",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "severity",
+          "type": "enum[INFO, WARNING, CRITICAL]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "INFO": "Information",
+            "WARNING": "Warning",
+            "CRITICAL": "Critical"
+          }
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.InstanceHealth",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "average_utilisation_pct",
+          "type": "int",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "ecc_uncorrected_total",
+          "type": "int",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "gpus",
+          "type": "list<gpucloud.GpuHealth>",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "instance_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "max_safe_temperature_c",
+          "type": "int",
+          "required": true,
+          "title": null,
+          "description": "Above this the GPU protects itself",
+          "enum_labels": {}
+        },
+        {
+          "name": "max_temperature_c",
+          "type": "int",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "observed_at",
+          "type": "datetime",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "status",
+          "type": "enum[RUNNING, DEGRADED, RESTARTING, UNREACHABLE, STOPPED]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "RUNNING": "Running",
+            "DEGRADED": "Running with problems",
+            "RESTARTING": "Restarting",
+            "UNREACHABLE": "Not reachable",
+            "STOPPED": "Stopped"
+          }
+        },
+        {
+          "name": "thermal_throttling",
+          "type": "bool",
+          "required": true,
+          "title": null,
+          "description": "At least one GPU is throttling because of heat",
+          "enum_labels": {}
+        },
+        {
+          "name": "xid_error_count",
+          "type": "int",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "xid_errors",
+          "type": "list<gpucloud.XidError>",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.InstanceOperation",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "detail",
+          "type": "string",
+          "required": false,
+          "title": null,
+          "description": "Why it failed, when it did",
+          "enum_labels": {}
+        },
+        {
+          "name": "finished_at",
+          "type": "datetime",
+          "required": false,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "instance_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "kind",
+          "type": "enum[RESTART]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "RESTART": "Restart"
+          }
+        },
+        {
+          "name": "operation_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "requested_at",
+          "type": "datetime",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "status",
+          "type": "enum[IN_PROGRESS, SUCCEEDED, FAILED]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "IN_PROGRESS": "In progress",
+            "SUCCEEDED": "Finished",
+            "FAILED": "Failed"
+          }
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.InstanceOperationEvent",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "detail",
+          "type": "string",
+          "required": false,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "event_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "instance_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "occurred_at",
+          "type": "datetime",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "operation_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "status",
+          "type": "enum[IN_PROGRESS, SUCCEEDED, FAILED]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "IN_PROGRESS": "In progress",
+            "SUCCEEDED": "Finished",
+            "FAILED": "Failed"
+          }
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.KnowledgeArticle",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "article_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "body",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.Quota",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "gpu_type",
+          "type": "enum[H100, A100, L40S]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "H100": "NVIDIA H100",
+            "A100": "NVIDIA A100",
+            "L40S": "NVIDIA L40S"
+          }
+        },
+        {
+          "name": "in_use",
+          "type": "int",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "quota_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "region",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.QuotaIncrease",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "current_limit",
+          "type": "int",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "quota_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "request_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "requested_limit",
+          "type": "int",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "status",
+          "type": "enum[UNDER_REVIEW, APPROVED, DECLINED]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "UNDER_REVIEW": "Under review",
+            "APPROVED": "Approved",
+            "DECLINED": "Declined"
+          }
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.Ticket",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "category",
+          "type": "enum[HARDWARE, PERFORMANCE, NETWORK, BILLING, SAFETY, OTHER]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "HARDWARE": "Hardware",
+            "PERFORMANCE": "Performance",
+            "NETWORK": "Network",
+            "BILLING": "Billing",
+            "SAFETY": "Safety",
+            "OTHER": "Something else"
+          }
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "instance_id",
+          "type": "string",
+          "required": false,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "last_update",
+          "type": "string",
+          "required": false,
+          "title": null,
+          "description": "The team's latest note",
+          "enum_labels": {}
+        },
+        {
+          "name": "priority",
+          "type": "enum[NORMAL, HIGH, URGENT]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "NORMAL": "Normal",
+            "HIGH": "High",
+            "URGENT": "Urgent"
+          }
+        },
+        {
+          "name": "status",
+          "type": "enum[OPEN, IN_PROGRESS, WAITING_FOR_CUSTOMER, RESOLVED]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "OPEN": "Open",
+            "IN_PROGRESS": "Being worked on",
+            "WAITING_FOR_CUSTOMER": "Waiting for you",
+            "RESOLVED": "Resolved"
+          }
+        },
+        {
+          "name": "subject",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "ticket_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.UsageLine",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "cost",
+          "type": "decimal",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "gpu_hours",
+          "type": "decimal",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "gpu_type",
+          "type": "enum[H100, A100, L40S]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "H100": "NVIDIA H100",
+            "A100": "NVIDIA A100",
+            "L40S": "NVIDIA L40S"
+          }
+        },
+        {
+          "name": "hourly_rate",
+          "type": "decimal",
+          "required": true,
+          "title": null,
+          "description": "Rupees for one GPU for one hour",
+          "enum_labels": {}
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.UsageSummary",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "gpu_hours",
+          "type": "decimal",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "idle_gpu_hours",
+          "type": "decimal",
+          "required": true,
+          "title": null,
+          "description": "GPU hours below 5 % utilisation; they are billed like any other",
+          "enum_labels": {}
+        },
+        {
+          "name": "lines",
+          "type": "list<gpucloud.UsageLine>",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "period",
+          "type": "enum[CURRENT_MONTH, LAST_MONTH]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {
+            "CURRENT_MONTH": "This month so far",
+            "LAST_MONTH": "Last month"
+          }
+        },
+        {
+          "name": "period_end",
+          "type": "date",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "period_start",
+          "type": "date",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "total_cost",
+          "type": "decimal",
+          "required": true,
+          "title": null,
+          "description": "Rupees, before tax",
+          "enum_labels": {}
+        }
+      ]
+    },
+    {
+      "name": "gpucloud.XidError",
+      "namespace": "gpucloud",
+      "fields": [
+        {
+          "name": "code",
+          "type": "int",
+          "required": true,
+          "title": null,
+          "description": "The Xid code, e.g. 79 (the GPU fell off the bus)",
+          "enum_labels": {}
+        },
+        {
+          "name": "gpu_index",
+          "type": "int",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "meaning",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "occurred_at",
+          "type": "datetime",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ]
+    }
+  ],
+  "teams": [
+    {
+      "name": "site_safety",
+      "title": "Site safety team",
+      "reasons": [
+        "The customer reports danger in a data hall"
+      ]
+    },
+    {
+      "name": "gpu_support",
+      "title": "GPU support",
+      "reasons": [
+        "The telemetry could not be read",
+        "The customer cannot name the instance"
+      ]
+    },
+    {
+      "name": "compute_operations",
+      "title": "Compute operations",
+      "reasons": [
+        "A restart could not be confirmed"
+      ]
+    },
+    {
+      "name": "support_desk",
+      "title": "Support desk",
+      "reasons": [
+        "The customer asked for a person"
+      ]
+    }
+  ]
+}

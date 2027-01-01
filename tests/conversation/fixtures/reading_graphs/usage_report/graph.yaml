@@ -1,0 +1,16 @@
+# Reading-test catalog: only the intent and the title are read; the nodes just make it load.
+graph: {id: usage_report, version: 1, kind: ROOT, title: Usage report}
+intents:
+  - id: VIEW_REPORT
+    description: >-
+      Customer wants to see, download or be emailed their monthly GPU usage report.
+      Not when they only ask how reports are calculated or what a term in one means.
+    examples:
+      en: ["let me see this month's usage report", "I want a pdf of my GPU usage", "email my usage report"]
+requires: {channels: [CLI]}
+entry: say
+nodes:
+  say: {type: RESPOND, message: said, edges: {next: done}}
+  done: {type: COMPLETE, outcome: SHOWN}
+responses:
+  said: {mode: TEMPLATE, text: {en: {default: "Here is your usage report."}}}

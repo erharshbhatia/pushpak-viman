@@ -1,0 +1,16 @@
+# Scenario-check tests. A subgraph is exercised through its root caller: each
+# scenario starts sim_rate@1 and checks the sim_stars frame (cursor `sim_stars/<node>`);
+# `assert.outcome` is omitted because a subgraph has no root traversal of its own.
+scenarios:
+  - id: ST1
+    title: The caller asks the stars question; the customer is happy
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: SIM_RATE}
+      - expect: {status: AWAITING_INPUT, cursor: sim_stars/ask_happy, says: ["Are you happy with the service?"]}
+      - user: {button: "yes"}
+      - expect: {status: COMPLETED}
+    assert:
+      visited: [ask, sim_stars/ask_happy, sim_stars/happy, thank]

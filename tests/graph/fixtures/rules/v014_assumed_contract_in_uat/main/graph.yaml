@@ -1,0 +1,20 @@
+# Rule fixture: v014_assumed_contract_in_uat
+graph: {id: main, version: 1, kind: ROOT, title: v014_assumed_contract_in_uat, connectors: [reserve]}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  report: {type: reserve.UtilisationReport, source: ENTERPRISE}
+entry: read
+nodes:
+  read:
+    type: FETCH
+    calls:
+      report: {tool: reports.get_utilisation, input: {account_id: "'acct-1001'", period: "'2026-08'"}, save_as: ctx.report}
+    edges: {next: done, error: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}

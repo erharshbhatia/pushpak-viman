@@ -1,0 +1,51 @@
+id: region_incident
+summary: An instance cut off by an incident in its region
+description: >-
+  The instance itself is fine, but a network incident in chennai-1 makes it unreachable.
+covers:
+  intents: [DIAGNOSE_GPU_ISSUE]
+  tools:
+    - accounts.find
+    - instances.list
+    - instances.get_health
+    - incidents.list_active
+customers:
+  - account:
+      account_id: AK-1004
+      company: Teesta Media
+      contact_name: Rohit Nair
+      email: rohit.das@example.com
+      phone: "5550100004"
+      plan: BUSINESS
+    instances:
+      - instance_id: gpu-tee-01
+        name: render-farm
+        gpu_type: L40S
+        region: chennai-1
+        status: UNREACHABLE
+        gpus:
+          - {index: 0, utilisation_pct: 0, memory_used_pct: 12, temperature_c: 44, thermal_throttling: false, ecc_corrected: 0, ecc_uncorrected: 0}
+          - {index: 1, utilisation_pct: 0, memory_used_pct: 11, temperature_c: 43, thermal_throttling: false, ecc_corrected: 0, ecc_uncorrected: 0}
+        events:
+          - {severity: CRITICAL, kind: NETWORK_LOST, message: "The instance lost its network connection.", minutes_ago: 42}
+    usage:
+      CURRENT_MONTH:
+        idle_gpu_hours: "18.0"
+        lines:
+          - {gpu_type: L40S, gpu_hours: "300.0", hourly_rate: "80.00"}
+      LAST_MONTH:
+        idle_gpu_hours: "25.0"
+        lines:
+          - {gpu_type: L40S, gpu_hours: "520.0", hourly_rate: "80.00"}
+    quotas:
+      - {quota_id: l40s-chennai-1, gpu_type: L40S, region: chennai-1, limit: 4, in_use: 2}
+incidents:
+  - incident_id: INC-2001
+    region: chennai-1
+    title: Network trouble in chennai-1
+    summary: A network switch failed. Instances run, but many cannot be reached.
+    severity: MAJOR
+    status: IDENTIFIED
+    affected_gpu_types: [L40S, H100]
+    minutes_ago: 45
+    next_update_in_minutes: 30

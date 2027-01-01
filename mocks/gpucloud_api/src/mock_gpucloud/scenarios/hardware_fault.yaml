@@ -1,0 +1,47 @@
+id: hardware_fault
+summary: An H100 with Xid 79 and uncorrected memory errors
+description: >-
+  One GPU fell off the bus after uncorrected ECC errors. It needs a hardware ticket; a restart does not repair it.
+covers:
+  intents: [DIAGNOSE_GPU_ISSUE, RESTART_INSTANCE]
+  tools:
+    - accounts.find
+    - instances.list
+    - instances.get_health
+    - instances.list_events
+    - incidents.list_active
+    - knowledge.search
+    - tickets.create
+customers:
+  - account:
+      account_id: AK-1003
+      company: Meghna Bio
+      contact_name: Farah Khan
+      email: farah.khan@example.com
+      phone: "5550100003"
+      plan: ENTERPRISE
+    instances:
+      - instance_id: gpu-meg-01
+        name: protein-fold
+        gpu_type: H100
+        region: hyderabad-1
+        status: DEGRADED
+        gpus:
+          - {index: 0, utilisation_pct: 74, memory_used_pct: 80, temperature_c: 66, thermal_throttling: false, ecc_corrected: 3, ecc_uncorrected: 0}
+          - {index: 1, utilisation_pct: 0, memory_used_pct: 0, temperature_c: 38, thermal_throttling: false, ecc_corrected: 214, ecc_uncorrected: 6}
+        xid_errors:
+          - {code: 79, gpu_index: 1, meaning: "The GPU has fallen off the bus", minutes_ago: 35}
+        events:
+          - {severity: WARNING, kind: ECC_UNCORRECTED, message: "Uncorrected memory errors on GPU 1.", minutes_ago: 50}
+          - {severity: CRITICAL, kind: DRIVER_ERROR, message: "Xid 79 on GPU 1.", minutes_ago: 35}
+    usage:
+      CURRENT_MONTH:
+        idle_gpu_hours: "9.0"
+        lines:
+          - {gpu_type: H100, gpu_hours: "640.0", hourly_rate: "250.00"}
+      LAST_MONTH:
+        idle_gpu_hours: "15.0"
+        lines:
+          - {gpu_type: H100, gpu_hours: "1100.0", hourly_rate: "250.00"}
+    quotas:
+      - {quota_id: h100-hyderabad-1, gpu_type: H100, region: hyderabad-1, limit: 4, in_use: 2}

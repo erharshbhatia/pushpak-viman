@@ -1,0 +1,253 @@
+/* A test chat's run on the canvas: the card over the page, the badges on steps, the frame
+   of a reused flow opened in place. */
+.run-card {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  max-width: calc(100vw - 20px);
+  max-height: min(70vh, 560px);
+  background: #fff;
+  color: #1f2933;
+  border: 1px solid #c9d0d8;
+  border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(16, 24, 40, 0.16);
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+.run-card.is-pinned {
+  pointer-events: auto;
+  border-color: #7c3aed;
+}
+.run-card header,
+.run-card footer,
+.run-card .run-visits,
+.run-card .run-hint {
+  flex: none;
+  padding: 8px 12px;
+}
+.run-card header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid #e4e7ec;
+}
+.run-card header strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.run-card .run-close {
+  border: 0;
+  background: none;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.run-card .run-visits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-bottom: 0;
+}
+.run-card .run-visits button {
+  font: inherit;
+  padding: 1px 8px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+.run-card .run-visits button[aria-pressed="true"] {
+  border-color: #7c3aed;
+  color: #5b21b6;
+}
+.run-card .run-body {
+  padding: 4px 12px 8px;
+  overflow: hidden;
+}
+.run-card.is-pinned .run-body {
+  overflow: auto;
+}
+.run-card h4 {
+  margin: 8px 0 3px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.run-card h4 .run-muted {
+  font-weight: 400;
+}
+.run-card p {
+  margin: 3px 0;
+}
+.run-card .run-muted,
+.run-card .run-hint {
+  color: #667085;
+}
+.run-card .run-hint {
+  margin: 0;
+  padding-top: 0;
+}
+.run-card .run-row {
+  display: grid;
+  grid-template-columns: minmax(70px, 30%) minmax(0, 1fr);
+  gap: 8px;
+  padding: 1px 0;
+}
+.run-card .run-key {
+  color: #475467;
+  overflow-wrap: anywhere;
+}
+.run-card .run-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.run-card .run-line {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.run-card pre {
+  margin: 0;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: #f5f6f8;
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.run-card .run-reason {
+  color: #b42318;
+}
+.run-card footer {
+  border-top: 1px solid #e4e7ec;
+}
+.run-card .run-open {
+  font: inherit;
+  padding: 2px 10px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.run-chip {
+  flex: none;
+  padding: 0 7px;
+  border-radius: 8px;
+  background: #e3f6ea;
+  color: #146c3b;
+  white-space: nowrap;
+}
+.run-chip.is-yielded,
+.run-chip.is-asked {
+  background: #d8f3f0;
+  color: #0b5d56;
+}
+.run-chip.is-waiting,
+.run-chip.is-inside {
+  background: #fef0c7;
+  color: #93370d;
+}
+.run-chip.is-failed {
+  background: #fdeaea;
+  color: #b42318;
+}
+
+.flow-canvas .fnode.has-run {
+  cursor: pointer;
+}
+.flow-canvas .fnode.run-asked.is-run .shape {
+  border-color: #0e9384;
+  box-shadow: 0 0 0 3px #0e938433;
+}
+.flow-canvas .fnode.run-waiting.is-run .shape,
+.flow-canvas .fnode.run-inside.is-run .shape {
+  border-color: #dc6803;
+  box-shadow: 0 0 0 3px #dc680333;
+}
+.flow-canvas .fnode.run-failed.is-run .shape {
+  border-color: #d64545;
+  box-shadow: 0 0 0 3px #d6454533;
+}
+.flow-canvas .run-now {
+  position: absolute;
+  inset: -7px;
+  border: 2px dashed #dc6803;
+  border-radius: 16px;
+  pointer-events: none;
+}
+.flow-canvas .shape.round .run-now {
+  border-radius: 50%;
+}
+.flow-canvas .run-badge {
+  position: absolute;
+  right: -10px;
+  top: -10px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: #1f9d55;
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.flow-canvas .run-badge.is-asked {
+  background: #0b7a6e;
+}
+.flow-canvas .run-badge.is-waiting,
+.flow-canvas .run-badge.is-inside {
+  background: #b54708;
+}
+.flow-canvas .run-badge.is-failed {
+  background: #d64545;
+}
+.flow-canvas .run-inside-toggle {
+  position: absolute;
+  padding: 0 7px;
+  border: 1px solid #b9a5f0;
+  border-radius: 9px;
+  background: #fff;
+  color: #5b21b6;
+  font: inherit;
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+  z-index: 6;
+}
+.flow-canvas .inside-frame {
+  width: 100%;
+  height: 100%;
+  border: 2px solid #7c3aed;
+  border-radius: 14px;
+  background: #fbfaff;
+  box-shadow: 0 8px 30px rgba(16, 24, 40, 0.18);
+}
+.flow-canvas .inside-frame header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: #5b21b6;
+  border-bottom: 1px solid #ddd6fe;
+}
+.flow-canvas .inside-frame header strong {
+  flex: 1;
+}
+.flow-canvas .inside-frame header button {
+  border: 0;
+  background: none;
+  font-size: 16px;
+  cursor: pointer;
+}
+/* A small canvas beside something else: only the drawing. */
+.flow-canvas.is-compact .flow-toolbar,
+.flow-canvas.is-compact .legend {
+  display: none;
+}

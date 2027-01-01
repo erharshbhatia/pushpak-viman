@@ -1,0 +1,12 @@
+graph: {id: inner, version: 1, kind: SUBGRAPH, title: Inner question}
+interface:
+  inputs: {label: {type: string}}
+  outputs: {choice: {type: string}}
+  outcomes: [AGREED, DECLINED]
+entry: agree
+nodes:
+  agree: {type: CONFIRM, prompt: agree, edges: {"yes": agreed, "no": declined}}
+  agreed: {type: COMPLETE, outcome: AGREED, output: {choice: "'yes'"}}
+  declined: {type: COMPLETE, outcome: DECLINED, output: {choice: "'no'"}}
+responses:
+  agree: {mode: TEMPLATE, text: {en: {default: "Agree to {{ input.label }}?"}}}

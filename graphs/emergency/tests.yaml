@@ -1,0 +1,42 @@
+# The scenarios give the reading (`hazard`), so none needs a model.
+scenarios:
+  - id: E1
+    title: Safety advice first, then a ticket and the emergency desk
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "there is smoke coming out of the rack", model: {reading: {hazard: true}}}
+      - expect: {status: AWAITING_INPUT, cursor: ask_location, root: emergency}
+      - user: {text: "Hall 2, row 4", model: {act: ANSWER, slots: {location: "Hall 2, row 4"}}}
+      - expect: {status: WAITING_HUMAN, cursor: call_desk_with_ticket, says: ["TCK-"]}
+    assert: {tool_calls: {tickets.create: 1}, created: {tickets: 1}}
+
+  - id: E2
+    title: No location within a minute; the desk is called anyway
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "there is smoke coming out of the rack", model: {reading: {hazard: true}}}
+      - advance: 1m
+      - expect: {status: WAITING_HUMAN, cursor: call_desk_with_ticket}
+
+  - id: E3
+    title: An unknown caller still reaches the desk
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100099"}
+    script:
+      - user: {text: "there is smoke coming out of the rack", model: {reading: {hazard: true}}}
+      - advance: 1m
+      - expect: {status: WAITING_HUMAN, cursor: call_desk}
+    assert: {created: {tickets: 0}}
+
+  - id: E4
+    title: The desk does not reply; the customer gets the numbers to call
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "there is smoke coming out of the rack", model: {reading: {hazard: true}}}
+      - advance: 1m
+      - advance: 1h
+      - expect: {status: COMPLETED, last_edge: sla_breach}
+    assert: {outcome: DESK_DID_NOT_REPLY}

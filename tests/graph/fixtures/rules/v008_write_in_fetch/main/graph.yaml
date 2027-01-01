@@ -1,0 +1,20 @@
+# Rule fixture: v008_write_in_fetch
+graph: {id: main, version: 1, kind: ROOT, title: v008_write_in_fetch}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  lock: {type: engine.Counter, source: COMPUTED}
+entry: read
+nodes:
+  read:
+    type: FETCH
+    calls:
+      lock: {tool: engine.counter.reset, input: {namespace: "'n'", subject: "'s'"}, save_as: ctx.lock}
+    edges: {next: done, error: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}

@@ -1,0 +1,21 @@
+# Rule fixture: v028_empty_intent (warnings: an intent with a blank description and no
+# example phrases; SAY_HELLO is fine). The graph stays valid.
+graph: {id: main, version: 1, kind: ROOT, title: v028_empty_intent}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+  - id: REPORT_FAULT
+    description: "  "
+    examples: {en: [""]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+entry: ask
+nodes:
+  ask:
+    type: CONFIRM
+    prompt: ask
+    edges: {yes: done, no: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}

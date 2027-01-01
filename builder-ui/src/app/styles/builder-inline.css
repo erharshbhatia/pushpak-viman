@@ -1,0 +1,42 @@
+/* Inline create and safe editing: type builder, inline message and slot, rename,
+   delete with reconnect, subgraph helpers, target picker. */
+.type-builder {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.type-builder .chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.type-builder .chips input {
+  width: 9em;
+}
+.inline-message,
+.inline-slot,
+.subgraph-helpers,
+.template-inline {
+  margin-top: 4px;
+}
+.node-rename input {
+  width: 14em;
+}
+.delete-reconnect {
+  border: 1px solid #c0392b;
+  border-radius: 6px;
+  padding: 8px;
+  margin-top: 6px;
+}
+.delete-reconnect .row,
+.subgraph-helpers table {
+  margin-top: 6px;
+}
+.target-new {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}

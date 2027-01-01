@@ -1,0 +1,32 @@
+# Rule fixture: v029_empty_message (warnings: a blank template, an AI-phrased response with
+# no instructions and no text, and its blank fallback; `ask` is fine). The graph stays valid.
+graph: {id: main, version: 1, kind: ROOT, title: v029_empty_message}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  greeting: {type: string, source: COMPUTED}
+entry: init
+nodes:
+  init:
+    type: SET
+    set: {ctx.greeting: "'hello'"}
+    edges: {next: ask}
+  ask:
+    type: CONFIRM
+    prompt: ask
+    edges: {yes: blank, no: phrased}
+  blank: {type: INFORM, message: blank, edges: {next: done}}
+  phrased: {type: INFORM, message: phrased, edges: {next: done}}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}
+  blank: {mode: TEMPLATE, text: {en: {default: " "}}}
+  phrased:
+    mode: LLM_PHRASED
+    instructions: ""
+    evidence: [ctx.greeting]
+    fallback: {en: {default: ""}}

@@ -1,0 +1,30 @@
+# Given-values test graph: its first question takes a reference of a declared
+# form, so a reply in words does not fit it. Test-only names; no tenant concept.
+graph: {id: toy_status, version: 1, kind: ROOT, title: Toy status}
+intents:
+  - id: TOY_STATUS
+    description: Customer wants the status of an application
+    examples: {en: ["status of my application"]}
+    buttons: [menu.toy_status]
+requires: {channels: [CLI]}
+context:
+  status_ref: {type: string, source: CUSTOMER, pii: true}
+entry: ask_status_ref
+defaults: {prompt_ttl: 1h, on_prompt_expired: done}
+nodes:
+  ask_status_ref:
+    type: COLLECT
+    prompt: ask_status_ref
+    slot: {name: status_ref, type: string, extract: pattern, pattern: '^[0-9]{2}/[0-9]{5}/[0-9]{2}$'}
+    accept: [text]
+    max_attempts: 2
+    save_as: ctx.status_ref
+    edges: {next: tell_status, exhausted: done}
+  tell_status:
+    type: RESPOND
+    message: tell_status
+    edges: {next: done}
+  done: {type: COMPLETE, outcome: SHOWN}
+responses:
+  ask_status_ref: {mode: TEMPLATE, text: {en: {default: "Which application reference should I check?"}}}
+  tell_status: {mode: TEMPLATE, text: {en: {default: "That application is approved."}}}

@@ -1,0 +1,21 @@
+# Build context of the Python image (Dockerfile). Secrets, local state and everything the
+# image does not need stay out; the builder UI has its own context (builder-ui).
+.env
+.env.*
+!.env.example
+**/.venv
+**/node_modules
+**/__pycache__
+**/*.py[cod]
+.git
+.claude
+docs
+tests
+*.md
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+**/.hypothesis
+.import_linter_cache
+/*.pdf
+/*.docx

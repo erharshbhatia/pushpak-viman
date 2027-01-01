@@ -1,0 +1,19 @@
+# Passes a carried start input into a subgraph whose question skips with it.
+graph: {id: carried_sub, version: 1, kind: ROOT, title: Carried into a subgraph}
+intents:
+  - {id: carried_sub, description: Carried sub, examples: {en: ["carry deeper"]}}
+context:
+  customer_ref: {type: string, source: CUSTOMER, freshness: 1h}
+  result: {type: "map<string, string>", source: COMPUTED}
+accepts:
+  customer_ref: {}
+entry: call
+defaults: {prompt_ttl: 1h, on_prompt_expired: end}
+nodes:
+  call:
+    type: SUBGRAPH
+    graph: ask_ref@1
+    input: {ref: ctx.customer_ref}
+    save_as: ctx.result
+    edges: {DONE: end}
+  end: {type: COMPLETE, outcome: DONE}

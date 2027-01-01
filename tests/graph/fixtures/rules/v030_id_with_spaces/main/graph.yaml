@@ -1,0 +1,18 @@
+# Rule fixture: v030_id_with_spaces (warnings: an intent id and a response id with spaces;
+# the graph stays valid).
+graph: {id: main, version: 1, kind: ROOT, title: v030_id_with_spaces}
+intents:
+  - id: Report a fault
+    description: Customer reports a broken instance
+    examples: {en: ["my instance is broken"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+entry: ask
+nodes:
+  ask:
+    type: CONFIRM
+    prompt: ask me
+    edges: {yes: done, no: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask me: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}

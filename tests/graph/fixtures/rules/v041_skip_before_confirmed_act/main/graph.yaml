@@ -1,0 +1,37 @@
+# Rule fixture: v041_skip_before_confirmed_act (a skipped carried value a confirmed write reads)
+graph: {id: main, version: 1, kind: ROOT, title: v041_skip_before_confirmed_act}
+intents:
+  - id: RESET
+    description: Customer resets a counter
+    examples: {en: ["reset"]}
+context:
+  subject: {type: string, source: CUSTOMER}
+  lock: {type: engine.Counter, source: COMPUTED, freshness: NEAR}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+entry: ask
+nodes:
+  ask:
+    type: COLLECT
+    prompt: ask
+    slot: {name: subject, type: string}
+    max_attempts: 2
+    save_as: ctx.subject
+    when_known: {mode: skip}
+    edges: {next: sure, exhausted: done}
+  sure:
+    type: CONFIRM
+    prompt: sure
+    edges: {yes: reset, no: done}
+  reset:
+    type: ACT
+    tool: engine.counter.reset
+    input: {namespace: "'n'", subject: ctx.subject}
+    idempotency_key: "'reset:' + ctx.subject"
+    requires_confirmation: true
+    save_as: ctx.lock
+    edges: {confirmed: done, failed: done, unknown: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Which one?"}}}
+  sure: {mode: TEMPLATE, text: {en: {default: "Reset it?"}}}

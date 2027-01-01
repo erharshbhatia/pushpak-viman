@@ -1,0 +1,9 @@
+/*
+ * The diagnosis card and the report's filters are drawn with Tailwind. What stays here: the outline on the script entry a diagnosis points at.
+ */
+.script-list .diagnosis-entry,
+.diagnosis-entry {
+  outline: 3px solid var(--color-warning);
+  outline-offset: 4px;
+  scroll-margin-top: 100px;
+}

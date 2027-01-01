@@ -1,0 +1,46 @@
+id: quota_reached
+summary: An account that already runs every GPU it may
+description: >-
+  The A100 quota is full (8 of 8), so a new instance does not start.
+covers:
+  intents: [REQUEST_QUOTA_INCREASE, USAGE_AND_COST]
+  tools:
+    - accounts.find
+    - quotas.list
+    - quotas.request_increase
+    - capacity.list
+    - billing.get_usage_summary
+customers:
+  - account:
+      account_id: AK-1005
+      company: Kaveri Speech
+      contact_name: Meera Iyer
+      email: meera.iyer@example.com
+      phone: "5550100005"
+      plan: STARTUP
+    instances:
+      - instance_id: gpu-kav-01
+        name: speech-train
+        gpu_type: A100
+        region: hyderabad-1
+        status: RUNNING
+        gpus:
+          - {index: 0, utilisation_pct: 91, memory_used_pct: 84, temperature_c: 70, thermal_throttling: false, ecc_corrected: 1, ecc_uncorrected: 0}
+          - {index: 1, utilisation_pct: 91, memory_used_pct: 84, temperature_c: 70, thermal_throttling: false, ecc_corrected: 1, ecc_uncorrected: 0}
+          - {index: 2, utilisation_pct: 91, memory_used_pct: 84, temperature_c: 70, thermal_throttling: false, ecc_corrected: 1, ecc_uncorrected: 0}
+          - {index: 3, utilisation_pct: 91, memory_used_pct: 84, temperature_c: 70, thermal_throttling: false, ecc_corrected: 1, ecc_uncorrected: 0}
+          - {index: 4, utilisation_pct: 91, memory_used_pct: 84, temperature_c: 70, thermal_throttling: false, ecc_corrected: 1, ecc_uncorrected: 0}
+          - {index: 5, utilisation_pct: 91, memory_used_pct: 84, temperature_c: 70, thermal_throttling: false, ecc_corrected: 1, ecc_uncorrected: 0}
+          - {index: 6, utilisation_pct: 91, memory_used_pct: 84, temperature_c: 70, thermal_throttling: false, ecc_corrected: 1, ecc_uncorrected: 0}
+          - {index: 7, utilisation_pct: 91, memory_used_pct: 84, temperature_c: 70, thermal_throttling: false, ecc_corrected: 1, ecc_uncorrected: 0}
+    usage:
+      CURRENT_MONTH:
+        idle_gpu_hours: "40.0"
+        lines:
+          - {gpu_type: A100, gpu_hours: "2380.0", hourly_rate: "140.00"}
+      LAST_MONTH:
+        idle_gpu_hours: "61.0"
+        lines:
+          - {gpu_type: A100, gpu_hours: "3900.0", hourly_rate: "140.00"}
+    quotas:
+      - {quota_id: a100-hyderabad-1, gpu_type: A100, region: hyderabad-1, limit: 8, in_use: 8}

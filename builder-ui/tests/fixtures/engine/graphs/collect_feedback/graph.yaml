@@ -1,0 +1,83 @@
+# collect_feedback@1: a score and, if the customer likes, a few words. A handmade UI fixture.
+graph:
+  id: collect_feedback
+  version: 1
+  kind: SUBGRAPH
+  title: Collect feedback
+  description: Ask for a score from 1 to 5 and an optional note, and save both
+  owner: customer-experience
+  connectors: [gpucloud]
+
+interface:
+  inputs:
+    topic:      {type: string}
+    account_id: {type: string, required: false}
+  outcomes: [DONE]
+
+context:
+  score: {type: "enum[1, 2, 3, 4, 5]", source: CUSTOMER}
+  note:  {type: string,                source: CUSTOMER, pii: true}
+  saved: {type: gpucloud.FeedbackSaved, source: ENTERPRISE}
+
+entry: ask_score
+
+nodes:
+  ask_score:
+    type: CHOOSE
+    prompt: ask_score
+    choices: ["1", "2", "3", "4", "5"]
+    choice_labels: score_label
+    extra_options: [{id: skip, label: skip}]
+    prompt_ttl: 24h
+    save_as: ctx.score
+    edges: {next: ask_note, option.skip: done, timeout: done}
+
+  ask_note:
+    type: COLLECT
+    prompt: ask_note
+    slot: {name: note, type: string, extract: none, validate: "size(value) > 0 && size(value) <= 1000"}
+    accept: [text]
+    max_attempts: 2
+    prompt_ttl: 24h
+    save_as: ctx.note
+    edges: {next: save_score, exhausted: no_note, timeout: no_note}
+
+  no_note:
+    type: SET
+    set: {ctx.note: "''"}
+    edges: {next: save_score}
+
+  save_score:
+    description: A score that cannot be saved never holds the customer up
+    type: ACT
+    tool: feedback.submit
+    input: {account_id: "has(input.account_id) ? input.account_id : null", topic: input.topic, rating: "int(ctx.score)", comment: ctx.note}
+    idempotency_key: "'feedback:' + traversal.id + ':' + input.topic"
+    save_as: ctx.saved
+    edges: {confirmed: thanks, failed: thanks, unknown: thanks}
+
+  thanks:
+    type: INFORM
+    message: thanks
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: DONE
+
+responses:
+  ask_score:
+    mode: TEMPLATE
+    text: {en: {default: "How did we do, from 1 (badly) to 5 (very well)?"}}
+  score_label:
+    mode: TEMPLATE
+    text: {en: {default: "{{ {'1': '1 - Badly', '2': '2', '3': '3', '4': '4', '5': '5 - Very well'}[item] }}"}}
+  skip:
+    mode: TEMPLATE
+    text: {en: {default: "Not now"}}
+  ask_note:
+    mode: TEMPLATE
+    text: {en: {default: "What is the main reason for your score?"}}
+  thanks:
+    mode: TEMPLATE
+    text: {en: {default: "Thanks, that helps us improve."}}

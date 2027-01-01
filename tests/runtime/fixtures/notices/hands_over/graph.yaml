@@ -1,0 +1,22 @@
+# Hands the customer to a person straight away, then completes when released or when the SLA
+# runs out (a handoff notice, then an ending notice).
+graph: {id: hands_over, version: 1, kind: ROOT, title: Hand over at once}
+intents:
+  - {id: hands_over, description: Hand over at once, examples: {en: ["person now"]}}
+defaults: {prompt_ttl: 24h, on_prompt_expired: released}
+entry: handoff
+nodes:
+  handoff:
+    type: HANDOFF
+    queue: support
+    reason_codes: "['CUSTOMER_REQUEST']"
+    summary: summary
+    customer_message: connecting
+    sla: 15m
+    edges: {release: released, sla_breach: late}
+  late: {type: INFORM, message: sorry, edges: {next: released}}
+  released: {type: COMPLETE, outcome: HANDED_OFF, chat_status: ESCALATED}
+responses:
+  summary: {mode: TEMPLATE, text: {en: {default: "Customer asked for a person."}}}
+  connecting: {mode: TEMPLATE, text: {en: {default: "Connecting you to our team."}}}
+  sorry: {mode: TEMPLATE, text: {en: {default: "Sorry for the wait."}}}

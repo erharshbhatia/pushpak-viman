@@ -1,0 +1,60 @@
+# Eval fixture: the first question asks a customer value (an 8-digit account number),
+# then a read and the answer; ends with no further question. The account given here is the
+# value later requests are offered back (keep or change).
+graph:
+  id: ev_balance
+  version: 1
+  kind: ROOT
+  title: Account balance
+  connectors: [evalfx]
+
+intents:
+  - id: EV_BALANCE
+    description: The customer wants to know the balance due on their account
+    examples: {en: ["what is my balance", "how much do I owe"]}
+    buttons: [menu.ev_balance]
+
+requires:
+  channels: [CLI]
+
+context:
+  account_ref: {type: string, source: CUSTOMER}
+  record:      {type: evalfx.RecordView, source: ENTERPRISE}
+
+entry: ask_account
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done
+
+nodes:
+  ask_account:
+    type: COLLECT
+    prompt: balance_ask_account
+    slot: {name: account_ref, type: string, extract: auto, pattern: "\\d{8}"}
+    max_attempts: 3
+    save_as: ctx.account_ref
+    edges: {next: read, exhausted: done}
+
+  read:
+    type: FETCH
+    calls:
+      record: {tool: evalfx.lookup_record, input: {key: ctx.account_ref}, save_as: ctx.record}
+    edges: {next: tell, error: done}
+
+  tell:
+    type: INFORM
+    message: balance_told
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: SHOWN
+
+responses:
+  balance_ask_account:
+    mode: TEMPLATE
+    text: {en: {default: "What is your 8-digit account number?"}}
+  balance_told:
+    mode: TEMPLATE
+    text: {en: {default: "The balance due on account {{ ctx.account_ref }} is 500."}}

@@ -1,0 +1,23 @@
+# Two-lanes test graph: hands the case to the team at once.
+graph: {id: toy_escalate, version: 1, kind: ROOT, title: Toy escalate}
+intents:
+  - id: TOY_ESCALATE
+    description: Customer wants a case escalated
+    examples: {en: ["escalate my case"]}
+    buttons: [menu.toy_escalate]
+requires: {channels: [CLI]}
+entry: to_team
+defaults: {prompt_ttl: 1h, on_prompt_expired: done}
+nodes:
+  to_team:
+    type: HANDOFF
+    queue: support
+    reason_codes: "['ESCALATED']"
+    summary: summary
+    customer_message: connecting
+    sla: 30m
+    edges: {release: done, sla_breach: done}
+  done: {type: COMPLETE, outcome: DONE}
+responses:
+  summary: {mode: TEMPLATE, text: {en: {default: "The customer asked to escalate."}}}
+  connecting: {mode: TEMPLATE, text: {en: {default: "I've passed this to our team."}}}

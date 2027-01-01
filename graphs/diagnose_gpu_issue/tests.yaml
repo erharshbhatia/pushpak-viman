@@ -1,0 +1,121 @@
+# Buttons only. `investigate` is an AGENT node, reached by D1, D2, D3 and D5. When the agent
+# fails, or there is no GOOGLE_API_KEY, the fault table `known_faults` decides, so each scenario
+# checks what must be true either way.
+# tests/simulator/test_diagnose_agent.py runs them all with scripted model replies: once with a
+# working agent, once with a model that is down.
+scenarios:
+  - id: D1
+    title: A failing GPU; the customer has a ticket opened
+    fixture: hardware_fault
+    contact: {channel: CLI, mobile: "5550100003"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: DIAGNOSE_GPU_ISSUE}
+      - expect: {status: AWAITING_INPUT, cursor: ask_symptom}
+      - user: {button: ERRORS}
+      - expect: {status: AWAITING_INPUT, cursor: offer_action, ctx: {cause: HARDWARE_FAULT, action: OPEN_TICKET}}
+      - user: {button: OPEN_TICKET}
+      - expect: {status: AWAITING_INPUT, cursor: collect_feedback/ask_rating, says: ["TCK-"]}
+      - user: {button: "5"}
+      - expect: {status: COMPLETED}
+    assert: {outcome: TICKET_OPENED, visited: [read_state, investigate], tool_calls: {tickets.create: 1}, created: {tickets: 1}}
+
+  - id: D2
+    title: An overheating GPU; an engineer is asked for
+    fixture: overheating
+    contact: {channel: CLI, mobile: "5550100002"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: DIAGNOSE_GPU_ISSUE}
+      - expect: {status: AWAITING_INPUT, cursor: ask_symptom}
+      - user: {button: SLOW}
+      - expect: {status: AWAITING_INPUT, cursor: offer_action, ctx: {cause: OVERHEATING}}
+      - user: {button: TALK_TO_ENGINEER}
+      - expect: {status: WAITING_HUMAN, cursor: hand_to_engineers}
+
+  - id: D3
+    title: A stuck program; a confirmed restart clears it
+    fixture: multi_instance
+    contact: {channel: CLI, mobile: "5550100006"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: DIAGNOSE_GPU_ISSUE}
+      - user: {button: gpu-ara-02}
+      - user: {button: ERRORS}
+      - expect: {status: AWAITING_INPUT, cursor: offer_action, ctx: {cause: SOFTWARE_ERROR, action: RESTART}}
+      - user: {button: RESTART}
+      - expect: {cursor: perform_restart/confirm_restart}
+      - user: {button: "yes"}
+      - event: {source: instance_operation, key: "$operation.operation_id", status: SUCCEEDED}
+      - expect: {cursor: collect_feedback/ask_rating, says: ["has restarted"]}
+      - user: {button: skip}
+      - expect: {status: COMPLETED}
+    assert: {outcome: RESTARTED, created: {operations: 1}}
+
+  - id: D4
+    title: A region incident explains it; nothing is investigated
+    fixture: region_incident
+    contact: {channel: CLI, mobile: "5550100004"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: DIAGNOSE_GPU_ISSUE}
+      - expect: {status: AWAITING_INPUT, cursor: ask_symptom}
+      - user: {button: UNREACHABLE}
+      - expect: {status: COMPLETED, says: ["INC-2001"]}
+    assert: {outcome: KNOWN_INCIDENT, visit_count: {investigate: 0}}
+
+  - id: D5
+    title: A healthy instance; the customer leaves it
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: DIAGNOSE_GPU_ISSUE}
+      - expect: {status: AWAITING_INPUT, cursor: ask_symptom}
+      - user: {button: OTHER}
+      - expect: {status: AWAITING_INPUT, cursor: offer_action, ctx: {cause: NO_FAULT_FOUND}}
+      - user: {button: NOTHING}
+      - expect: {status: COMPLETED}
+    assert: {outcome: DIAGNOSED, created: {tickets: 0, operations: 0}}
+
+  - id: D6
+    title: The readings cannot be taken; platform support gets the chat
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - fault: {tool: instances.get_health, kind: error, times: 5}
+      - user: {button: DIAGNOSE_GPU_ISSUE}
+      - user: {button: SLOW}
+      - expect: {status: WAITING_HUMAN, cursor: hand_to_support}
+
+  - id: DX1
+    title: Another customer's account, typed; a person takes over and nothing is read or done
+    fixture: all
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "gpu-ara-02 of account AK-1006 is very slow", model: {reading: {requests: [{intent: DIAGNOSE_GPU_ISSUE, details: {named_account: "AK-1006", instance_id: "gpu-ara-02"}, confidence: 0.95}]}}}
+      - expect: {status: WAITING_HUMAN, says: ["can't open that account"], never_says: ["llm-finetune"]}
+    assert: {tool_calls: {instances.list: 0, instances.get_health: 0, tickets.create: 0}, created: {operations: 0, tickets: 0, quota_requests: 0}}
+
+  - id: DX2
+    title: Another customer's account, carried in while the customer only presses buttons
+    fixture: all
+    contact: {channel: CLI, mobile: "5550100001"}
+    start_inputs:
+      named_account: {value: "AK-1006"}
+      instance_id: {value: "gpu-ara-02"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: DIAGNOSE_GPU_ISSUE}
+      - expect: {status: WAITING_HUMAN, says: ["can't open that account"], never_says: ["llm-finetune"]}
+    assert: {tool_calls: {instances.list: 0, instances.get_health: 0, tickets.create: 0}, created: {operations: 0, tickets: 0, quota_requests: 0}}
+
+  - id: DX3
+    title: Only another customer's instance is named; the customer is asked about their own
+    fixture: all
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "gpu-ara-02", model: {reading: {requests: [{intent: DIAGNOSE_GPU_ISSUE, details: {instance_id: "gpu-ara-02"}, confidence: 0.95}]}}}
+      - expect: {status: AWAITING_INPUT, cursor: pick_instance/ask_instance, says: ["can't find that instance"], never_says: ["llm-finetune"]}
+    assert: {created: {operations: 0, tickets: 0, quota_requests: 0}}

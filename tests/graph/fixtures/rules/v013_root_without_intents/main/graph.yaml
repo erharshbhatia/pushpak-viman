@@ -1,0 +1,6 @@
+# Rule fixture: v013_root_without_intents
+graph: {id: main, version: 1, kind: ROOT, title: No intents}
+defaults: {prompt_ttl: 24h, on_prompt_expired: done}
+entry: done
+nodes:
+  done: {type: COMPLETE, outcome: DONE}

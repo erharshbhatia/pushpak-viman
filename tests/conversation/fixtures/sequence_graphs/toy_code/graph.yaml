@@ -1,0 +1,17 @@
+# Test graph: a yes/no question asked two called graphs below the root.
+graph: {id: toy_code, version: 1, kind: SUBGRAPH, title: Toy code}
+interface:
+  inputs:
+    number: {type: string}
+  outcomes: [SIGNED, DECLINED]
+entry: confirm_code
+nodes:
+  confirm_code:
+    type: CONFIRM
+    prompt: confirm_code
+    prompt_ttl: 10m
+    edges: {"yes": signed, "no": declined, timeout: declined}
+  signed: {type: COMPLETE, outcome: SIGNED}
+  declined: {type: COMPLETE, outcome: DECLINED}
+responses:
+  confirm_code: {mode: TEMPLATE, text: {en: {default: "May I send a code to sign you in?"}}}

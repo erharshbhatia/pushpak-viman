@@ -1,0 +1,1127 @@
+{
+  "graph_id": "diagnose_gpu_issue",
+  "version": 1,
+  "kind": "ROOT",
+  "spec": {
+    "graph": {
+      "id": "diagnose_gpu_issue",
+      "version": 1,
+      "kind": "ROOT",
+      "title": "Diagnose a GPU problem",
+      "description": "Investigate a slow, failing or unreachable GPU instance and offer the next step",
+      "owner": "platform-support",
+      "connectors": [
+        "gpucloud"
+      ]
+    },
+    "intents": [
+      {
+        "id": "DIAGNOSE_GPU_ISSUE",
+        "description": "Customer reports that a GPU instance is slow, hot, unreachable or failing jobs, or shows an error, and wants to know why",
+        "examples": {
+          "en": [
+            "My training is suddenly very slow",
+            "GPU not detected on my instance",
+            "I'm getting Xid 79 in the logs",
+            "nvidia-smi hangs",
+            "My instance is not reachable over SSH",
+            "The GPU temperature is over 90 degrees",
+            "CUDA error: uncorrectable ECC error",
+            "My jobs keep crashing",
+            "GPU utilisation dropped to zero",
+            "Something is wrong with my GPU server",
+            "Why is inference so slow today?",
+            "Can you check the health of my instance?"
+          ],
+          "hi": [
+            "मेरी ट्रेनिंग बहुत धीमी हो गई है",
+            "GPU काम नहीं कर रहा",
+            "इंस्टेंस से कनेक्ट नहीं हो पा रहा",
+            "training bahut slow chal rahi hai",
+            "GPU detect nahi ho raha",
+            "server se connect nahi ho raha",
+            "job baar baar crash ho raha hai"
+          ],
+          "bn": [
+            "আমার ট্রেনিং খুব আস্তে চলছে",
+            "GPU কাজ করছে না",
+            "ইনস্ট্যান্সে কানেক্ট করা যাচ্ছে না",
+            "training khub slow cholche",
+            "GPU dhora porche na",
+            "server e connect hocche na",
+            "job bar bar crash korche"
+          ]
+        },
+        "buttons": [
+          "menu.diagnose_gpu_issue"
+        ],
+        "menu_label": {
+          "en": "Check a GPU problem",
+          "hi": "GPU समस्या जाँचें",
+          "bn": "GPU সমস্যা দেখুন"
+        },
+        "about": "the problem with your GPU instance"
+      }
+    ],
+    "interface": null,
+    "requires": {
+      "assurance": null,
+      "channels": [
+        "WEB",
+        "WHATSAPP",
+        "CLI"
+      ]
+    },
+    "params": {
+      "sure_enough": 0.6
+    },
+    "types": {
+      "EvidenceRef": {
+        "fields": {
+          "tool_call_id": {
+            "type": "string",
+            "required": true
+          },
+          "shows": {
+            "type": "string",
+            "required": true
+          }
+        }
+      },
+      "Finding": {
+        "fields": {
+          "cause": {
+            "type": "enum[HARDWARE_FAULT, OVERHEATING, SOFTWARE_ERROR, NO_FAULT_FOUND]",
+            "required": true
+          },
+          "recommendation": {
+            "type": "enum[RESTART, OPEN_TICKET, TALK_TO_ENGINEER]",
+            "required": true
+          },
+          "confidence": {
+            "type": "decimal",
+            "required": true
+          },
+          "explanation": {
+            "type": "string",
+            "required": true
+          },
+          "evidence": {
+            "type": "list<local.EvidenceRef>",
+            "required": true
+          }
+        }
+      },
+      "Verdict": {
+        "fields": {
+          "cause": {
+            "type": "enum[HARDWARE_FAULT, OVERHEATING, SOFTWARE_ERROR, NO_FAULT_FOUND]",
+            "required": true
+          },
+          "action": {
+            "type": "enum[RESTART, OPEN_TICKET, TALK_TO_ENGINEER]",
+            "required": true
+          }
+        }
+      }
+    },
+    "context": {
+      "named_account": {
+        "type": "string",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": true
+      },
+      "instance_id": {
+        "type": "string",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "problem": {
+        "type": "string",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "account": {
+        "type": "gpucloud.Account",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "instance": {
+        "type": "gpucloud.Instance",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "symptom": {
+        "type": "enum[SLOW, ERRORS, UNREACHABLE, OTHER]",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "health": {
+        "type": "gpucloud.InstanceHealth",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "incidents": {
+        "type": "list<gpucloud.Incident>",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "incident": {
+        "type": "gpucloud.Incident",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "finding": {
+        "type": "local.Finding",
+        "source": "MODEL",
+        "freshness": null,
+        "pii": false
+      },
+      "verdict": {
+        "type": "local.Verdict",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "cause": {
+        "type": "enum[HARDWARE_FAULT, OVERHEATING, SOFTWARE_ERROR, NO_FAULT_FOUND]",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "action": {
+        "type": "enum[RESTART, OPEN_TICKET, TALK_TO_ENGINEER]",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "note": {
+        "type": "string",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "chosen": {
+        "type": "enum[RESTART, OPEN_TICKET, TALK_TO_ENGINEER, NOTHING]",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "ticket": {
+        "type": "gpucloud.Ticket",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      }
+    },
+    "entry": "keep_problem",
+    "defaults": {
+      "prompt_ttl": "24h",
+      "on_prompt_expired": "tell_expired",
+      "on_human_request": "talk_to_person"
+    },
+    "nodes": {
+      "keep_problem": {
+        "edges": {
+          "next": "identify"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.problem": "has(turn.text) && size(turn.text) > 0 ? turn.text : 'not described'"
+        }
+      },
+      "identify": {
+        "edges": {
+          "IDENTIFIED": "pick",
+          "NOT_IDENTIFIED": "talk_to_person"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "identify_account@1",
+        "input": {
+          "named_account": "ctx.named_account"
+        },
+        "save_as": "ctx"
+      },
+      "pick": {
+        "edges": {
+          "PICKED": "keep_instance",
+          "NO_INSTANCE": "nothing_to_check",
+          "UNAVAILABLE": "talk_to_person"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "pick_instance@1",
+        "input": {
+          "account_id": "ctx.account.account_id",
+          "wanted": "ctx.instance_id"
+        },
+        "save_as": "ctx"
+      },
+      "keep_instance": {
+        "edges": {
+          "next": "ask_symptom"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.instance_id": "ctx.instance.instance_id"
+        }
+      },
+      "ask_symptom": {
+        "edges": {
+          "next": "read_state"
+        },
+        "type": "CHOOSE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_symptom",
+        "prompt_ttl": null,
+        "options": null,
+        "option_id": null,
+        "option_label": null,
+        "extra_options": [],
+        "choices": [
+          "SLOW",
+          "ERRORS",
+          "UNREACHABLE",
+          "OTHER"
+        ],
+        "choice_labels": "symptom_label",
+        "first": null,
+        "save_as": "ctx.symptom"
+      },
+      "read_state": {
+        "edges": {
+          "next": "route_by_state",
+          "error": "hand_to_support"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "health": {
+            "tool": "instances.get_health",
+            "input": {
+              "account_id": "ctx.account.account_id",
+              "instance_id": "ctx.instance.instance_id"
+            },
+            "save_as": "ctx.health",
+            "optional": false
+          },
+          "incidents": {
+            "tool": "incidents.list_active",
+            "input": {
+              "region": "ctx.instance.region"
+            },
+            "save_as": "ctx.incidents",
+            "optional": true
+          }
+        },
+        "deadline": "6s"
+      },
+      "route_by_state": {
+        "edges": {
+          "next": [
+            {
+              "when": "ctx.health.status == 'RESTARTING'",
+              "to": "tell_restarting"
+            },
+            {
+              "when": "ctx.health.status == 'UNREACHABLE' && has(ctx.incidents) && ctx.incidents.exists(i, i.affected_gpu_types.exists(t, t == ctx.instance.gpu_type))",
+              "to": "keep_incident"
+            },
+            {
+              "when": null,
+              "to": "investigate"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "keep_incident": {
+        "edges": {
+          "next": "tell_incident"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.incident": "has(ctx.incidents) ? first(ctx.incidents.filter(i, i.affected_gpu_types.exists(t, t == ctx.instance.gpu_type))) : UNKNOWN"
+        }
+      },
+      "investigate": {
+        "edges": {
+          "next": [
+            {
+              "when": "result.confidence >= params.sure_enough",
+              "to": "adopt_finding"
+            },
+            {
+              "when": null,
+              "to": "apply_rules"
+            }
+          ],
+          "error": "apply_rules"
+        },
+        "type": "AGENT",
+        "title": null,
+        "description": null,
+        "timeout": "45s",
+        "guard": null,
+        "goal": "find_cause",
+        "input": {
+          "instance_id": "ctx.instance.instance_id",
+          "gpu_type": "ctx.instance.gpu_type",
+          "region": "ctx.instance.region",
+          "symptom": "ctx.symptom",
+          "customer_message": "ctx.problem"
+        },
+        "tools": [
+          {
+            "tool": "instances.get_health",
+            "bind": {
+              "account_id": "ctx.account.account_id",
+              "instance_id": "ctx.instance.instance_id"
+            }
+          },
+          {
+            "tool": "instances.list_events",
+            "bind": {
+              "account_id": "ctx.account.account_id",
+              "instance_id": "ctx.instance.instance_id"
+            }
+          },
+          {
+            "tool": "instances.list",
+            "bind": {
+              "account_id": "ctx.account.account_id"
+            }
+          },
+          "incidents.list_active",
+          "knowledge.search"
+        ],
+        "max_iterations": 6,
+        "token_budget": 60000,
+        "output": {
+          "cause": {
+            "type": "enum[HARDWARE_FAULT, OVERHEATING, SOFTWARE_ERROR, NO_FAULT_FOUND]",
+            "required": true
+          },
+          "recommendation": {
+            "type": "enum[RESTART, OPEN_TICKET, TALK_TO_ENGINEER]",
+            "required": true
+          },
+          "confidence": {
+            "type": "decimal",
+            "required": true
+          },
+          "explanation": {
+            "type": "string",
+            "required": true
+          },
+          "evidence": {
+            "type": "list<local.EvidenceRef>",
+            "required": true
+          }
+        },
+        "save_as": "ctx.finding"
+      },
+      "adopt_finding": {
+        "edges": {
+          "next": "tell_finding"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.cause": "ctx.finding.cause",
+          "ctx.action": "ctx.finding.recommendation",
+          "ctx.note": "'Found by the investigation: ' + ctx.finding.explanation"
+        }
+      },
+      "apply_rules": {
+        "edges": {
+          "next": "adopt_verdict",
+          "unknown": "hand_to_support"
+        },
+        "type": "DECIDE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "policy": "known_faults",
+        "save_as": "ctx.verdict"
+      },
+      "adopt_verdict": {
+        "edges": {
+          "next": "tell_verdict"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.cause": "ctx.verdict.cause",
+          "ctx.action": "ctx.verdict.action",
+          "ctx.note": "'Found by the fault table: ' + ctx.verdict.cause"
+        }
+      },
+      "tell_finding": {
+        "edges": {
+          "next": "offer_action"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "finding"
+      },
+      "tell_verdict": {
+        "edges": {
+          "next": "offer_action"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "verdict"
+      },
+      "offer_action": {
+        "edges": {
+          "choice.RESTART": "restart",
+          "choice.OPEN_TICKET": "open_ticket",
+          "choice.TALK_TO_ENGINEER": "hand_to_engineers",
+          "choice.NOTHING": "diagnosed"
+        },
+        "type": "CHOOSE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "offer_action",
+        "prompt_ttl": null,
+        "options": null,
+        "option_id": null,
+        "option_label": null,
+        "extra_options": [],
+        "choices": [
+          "RESTART",
+          "OPEN_TICKET",
+          "TALK_TO_ENGINEER",
+          "NOTHING"
+        ],
+        "choice_labels": "action_label",
+        "first": "ctx.action",
+        "save_as": "ctx.chosen"
+      },
+      "restart": {
+        "edges": {
+          "RESTARTED": "feedback",
+          "DECLINED": "diagnosed",
+          "FAILED": "hand_to_engineers",
+          "UNCONFIRMED": "hand_to_engineers"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "perform_restart@1",
+        "input": {
+          "account_id": "ctx.account.account_id",
+          "instance_id": "ctx.instance.instance_id",
+          "name": "ctx.instance.name",
+          "reason": "'After a diagnosis: ' + ctx.cause"
+        },
+        "save_as": null
+      },
+      "open_ticket": {
+        "edges": {
+          "confirmed": "tell_ticket",
+          "failed": "hand_to_engineers",
+          "unknown": "hand_to_engineers"
+        },
+        "type": "ACT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "tool": "tickets.create",
+        "input": {
+          "account_id": "ctx.account.account_id",
+          "instance_id": "ctx.instance.instance_id",
+          "category": "ctx.cause == 'HARDWARE_FAULT' || ctx.cause == 'OVERHEATING' ? 'HARDWARE' : 'PERFORMANCE'",
+          "priority": "ctx.cause == 'HARDWARE_FAULT' ? 'HIGH' : 'NORMAL'",
+          "subject": "ctx.cause + ' on ' + ctx.instance.instance_id",
+          "details": "'Symptom: ' + ctx.symptom + '. Customer: ' + ctx.problem + '. ' + ctx.note"
+        },
+        "idempotency_key": "traversal.id + ':' + ctx.instance.instance_id + ':ticket'",
+        "requires_confirmation": false,
+        "correlate": null,
+        "save_as": "ctx.ticket"
+      },
+      "tell_ticket": {
+        "edges": {
+          "next": "feedback"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "ticket_opened"
+      },
+      "feedback": {
+        "edges": {
+          "DONE": "route_by_choice"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "collect_feedback@1",
+        "input": {
+          "topic": "'Diagnose a GPU problem'",
+          "account_id": "ctx.account.account_id"
+        },
+        "save_as": null
+      },
+      "route_by_choice": {
+        "edges": {
+          "RESTART": "restarted",
+          "default": "ticket_opened"
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": "ctx.chosen"
+      },
+      "hand_to_engineers": {
+        "edges": {
+          "release": "handed_off",
+          "sla_breach": "tell_delay"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "hardware_engineering",
+        "reason_codes": "['GPU_PROBLEM', ctx.cause]",
+        "summary": "engineer_summary",
+        "customer_message": "engineers_have_it",
+        "sla": "30m"
+      },
+      "hand_to_support": {
+        "edges": {
+          "release": "handed_off",
+          "sla_breach": "tell_delay"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "platform_support",
+        "reason_codes": "['INSTANCE_NOT_CHECKED']",
+        "summary": "support_summary",
+        "customer_message": "support_has_it",
+        "sla": "30m"
+      },
+      "talk_to_person": {
+        "edges": {
+          "HANDED_OFF": "handed_off"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "handoff@1",
+        "input": {
+          "topic": "'Diagnose a GPU problem'"
+        },
+        "save_as": null
+      },
+      "tell_delay": {
+        "edges": {
+          "next": "handed_off"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "delay"
+      },
+      "tell_incident": {
+        "edges": {
+          "next": "known_incident"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "incident"
+      },
+      "tell_restarting": {
+        "edges": {
+          "next": "diagnosed"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "restarting"
+      },
+      "tell_expired": {
+        "edges": {
+          "next": "expired"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "expired"
+      },
+      "diagnosed": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "DIAGNOSED",
+        "output": {}
+      },
+      "restarted": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "RESTARTED",
+        "output": {}
+      },
+      "ticket_opened": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "TICKET_OPENED",
+        "output": {}
+      },
+      "known_incident": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "KNOWN_INCIDENT",
+        "output": {}
+      },
+      "nothing_to_check": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "NOTHING_TO_CHECK",
+        "output": {}
+      },
+      "handed_off": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "HANDED_OFF",
+        "output": {}
+      },
+      "expired": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "EXPIRED",
+        "output": {}
+      }
+    },
+    "policies": {
+      "known_faults": {
+        "output": {
+          "cause": {
+            "type": "enum[HARDWARE_FAULT, OVERHEATING, SOFTWARE_ERROR, NO_FAULT_FOUND]",
+            "required": true
+          },
+          "action": {
+            "type": "enum[RESTART, OPEN_TICKET, TALK_TO_ENGINEER]",
+            "required": true
+          }
+        },
+        "rules": [
+          {
+            "id": "MEMORY_ERRORS",
+            "when": "ctx.health.ecc_uncorrected_total > 0",
+            "then": {
+              "cause": "'HARDWARE_FAULT'",
+              "action": "'OPEN_TICKET'"
+            }
+          },
+          {
+            "id": "HARDWARE_XID",
+            "when": "ctx.health.xid_errors.exists(x, x.code in [48, 62, 64, 74, 79, 92, 94, 95])",
+            "then": {
+              "cause": "'HARDWARE_FAULT'",
+              "action": "'OPEN_TICKET'"
+            }
+          },
+          {
+            "id": "TOO_HOT",
+            "when": "ctx.health.thermal_throttling || ctx.health.max_temperature_c > ctx.health.max_safe_temperature_c",
+            "then": {
+              "cause": "'OVERHEATING'",
+              "action": "'OPEN_TICKET'"
+            }
+          },
+          {
+            "id": "OTHER_XID",
+            "when": "ctx.health.xid_error_count > 0",
+            "then": {
+              "cause": "'SOFTWARE_ERROR'",
+              "action": "'RESTART'"
+            }
+          },
+          {
+            "id": "NOTHING_WRONG",
+            "when": "true",
+            "then": {
+              "cause": "'NO_FAULT_FOUND'",
+              "action": "'TALK_TO_ENGINEER'"
+            }
+          }
+        ],
+        "on_unknown": {
+          "cause": "'NO_FAULT_FOUND'",
+          "action": "'TALK_TO_ENGINEER'"
+        }
+      }
+    },
+    "responses": {
+      "ask_symptom": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "What is happening with {{ ctx.instance.name }}?"
+          },
+          "hi": {
+            "default": "{{ ctx.instance.name }} में क्या दिक्कत है?"
+          },
+          "bn": {
+            "default": "{{ ctx.instance.name }}-এ কী সমস্যা হচ্ছে?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "symptom_label": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ {'SLOW': 'It is slow', 'ERRORS': 'Errors or crashes', 'UNREACHABLE': 'I cannot reach it', 'OTHER': 'Something else'}[item] }}"
+          },
+          "hi": {
+            "default": "{{ {'SLOW': 'धीमा चल रहा है', 'ERRORS': 'एरर या क्रैश', 'UNREACHABLE': 'कनेक्ट नहीं होता', 'OTHER': 'कुछ और'}[item] }}"
+          },
+          "bn": {
+            "default": "{{ {'SLOW': 'আস্তে চলছে', 'ERRORS': 'এরর বা ক্র্যাশ', 'UNREACHABLE': 'কানেক্ট হচ্ছে না', 'OTHER': 'অন্য কিছু'}[item] }}"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "finding": {
+        "mode": "LLM_PHRASED",
+        "text": null,
+        "instructions": "In two or three short, plain sentences, tell the customer the likely cause of the problem and the readings that show it. Say \"likely\": this is a finding, not a proof. Use only the evidence. Do not offer, promise or announce any action: the next message does that. Do not mention tools, confidence scores or internal ids.\n",
+        "evidence": [
+          "ctx.finding.cause",
+          "ctx.finding.explanation",
+          "ctx.health",
+          "ctx.instance.name"
+        ],
+        "fallback": {
+          "en": {
+            "default": "{% if ctx.cause == 'HARDWARE_FAULT' %}\n{{ ctx.instance.name }} likely has a hardware fault: {{ ctx.health.ecc_uncorrected_total }} uncorrected memory errors and {{ ctx.health.xid_error_count }} driver errors (Xid) were recorded. Results from recent jobs may be wrong, and a restart alone does not repair this.\n{% elif ctx.cause == 'OVERHEATING' %}\n{{ ctx.instance.name }} is likely slowed down by heat: the hottest GPU is at {{ ctx.health.max_temperature_c }} °C, and {{ ctx.health.max_safe_temperature_c }} °C is the limit. This needs the data-centre team; a restart does not help.\n{% elif ctx.cause == 'SOFTWARE_ERROR' %}\n{{ ctx.instance.name }} is likely stuck after a software error: {{ ctx.health.xid_error_count }} driver errors (Xid) were recorded, and the hardware readings look normal. A restart usually clears this.\n{% else %}\nI found no fault on {{ ctx.instance.name }}: the hottest GPU is at {{ ctx.health.max_temperature_c }} °C, average utilisation is {{ ctx.health.average_utilisation_pct }} %, and there are no serious errors.\n{% endif %}\n"
+          },
+          "hi": {
+            "default": "{% if ctx.cause == 'HARDWARE_FAULT' %}\n{{ ctx.instance.name }} में शायद हार्डवेयर की ख़राबी है: {{ ctx.health.ecc_uncorrected_total }} गंभीर मेमोरी एरर और {{ ctx.health.xid_error_count }} ड्राइवर एरर (Xid) दर्ज हुए हैं। हाल के जॉब के नतीजे ग़लत हो सकते हैं, और सिर्फ़ रीस्टार्ट से यह ठीक नहीं होगा।\n{% elif ctx.cause == 'OVERHEATING' %}\n{{ ctx.instance.name }} शायद ज़्यादा गर्मी की वजह से धीमा है: सबसे गर्म GPU {{ ctx.health.max_temperature_c }} °C पर है, जबकि सीमा {{ ctx.health.max_safe_temperature_c }} °C है। इसे डेटा सेंटर की टीम को देखना होगा; रीस्टार्ट से फ़ायदा नहीं होगा।\n{% elif ctx.cause == 'SOFTWARE_ERROR' %}\n{{ ctx.instance.name }} शायद किसी सॉफ़्टवेयर एरर के बाद अटक गया है: {{ ctx.health.xid_error_count }} ड्राइवर एरर (Xid) दर्ज हुए हैं और हार्डवेयर की रीडिंग सामान्य है। आम तौर पर रीस्टार्ट से यह ठीक हो जाता है।\n{% else %}\n{{ ctx.instance.name }} में कोई ख़राबी नहीं मिली: सबसे गर्म GPU {{ ctx.health.max_temperature_c }} °C पर है, औसत इस्तेमाल {{ ctx.health.average_utilisation_pct }} % है, और कोई गंभीर एरर नहीं है।\n{% endif %}\n"
+          },
+          "bn": {
+            "default": "{% if ctx.cause == 'HARDWARE_FAULT' %}\n{{ ctx.instance.name }}-এ সম্ভবত হার্ডওয়্যারের সমস্যা আছে: {{ ctx.health.ecc_uncorrected_total }}টা গুরুতর মেমরি এরর আর {{ ctx.health.xid_error_count }}টা ড্রাইভার এরর (Xid) ধরা পড়েছে। সাম্প্রতিক জবের ফল ভুল হতে পারে, আর শুধু রিস্টার্টে এটা ঠিক হবে না।\n{% elif ctx.cause == 'OVERHEATING' %}\n{{ ctx.instance.name }} সম্ভবত বেশি গরমের জন্য আস্তে চলছে: সবচেয়ে গরম GPU {{ ctx.health.max_temperature_c }} °C-এ আছে, সীমা {{ ctx.health.max_safe_temperature_c }} °C। এটা ডেটা সেন্টারের টিমকে দেখতে হবে; রিস্টার্টে লাভ হবে না।\n{% elif ctx.cause == 'SOFTWARE_ERROR' %}\n{{ ctx.instance.name }} সম্ভবত কোনো সফটওয়্যার এররের পর আটকে গেছে: {{ ctx.health.xid_error_count }}টা ড্রাইভার এরর (Xid) ধরা পড়েছে, হার্ডওয়্যারের রিডিং স্বাভাবিক। সাধারণত রিস্টার্ট করলে এটা ঠিক হয়ে যায়।\n{% else %}\n{{ ctx.instance.name }}-এ কোনো সমস্যা পাওয়া যায়নি: সবচেয়ে গরম GPU {{ ctx.health.max_temperature_c }} °C-এ আছে, গড় ব্যবহার {{ ctx.health.average_utilisation_pct }} %, আর কোনো গুরুতর এরর নেই।\n{% endif %}\n"
+          }
+        }
+      },
+      "verdict": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{% if ctx.cause == 'HARDWARE_FAULT' %}\n{{ ctx.instance.name }} likely has a hardware fault: {{ ctx.health.ecc_uncorrected_total }} uncorrected memory errors and {{ ctx.health.xid_error_count }} driver errors (Xid) were recorded. Results from recent jobs may be wrong, and a restart alone does not repair this.\n{% elif ctx.cause == 'OVERHEATING' %}\n{{ ctx.instance.name }} is likely slowed down by heat: the hottest GPU is at {{ ctx.health.max_temperature_c }} °C, and {{ ctx.health.max_safe_temperature_c }} °C is the limit. This needs the data-centre team; a restart does not help.\n{% elif ctx.cause == 'SOFTWARE_ERROR' %}\n{{ ctx.instance.name }} is likely stuck after a software error: {{ ctx.health.xid_error_count }} driver errors (Xid) were recorded, and the hardware readings look normal. A restart usually clears this.\n{% else %}\nI found no fault on {{ ctx.instance.name }}: the hottest GPU is at {{ ctx.health.max_temperature_c }} °C, average utilisation is {{ ctx.health.average_utilisation_pct }} %, and there are no serious errors.\n{% endif %}\n"
+          },
+          "hi": {
+            "default": "{% if ctx.cause == 'HARDWARE_FAULT' %}\n{{ ctx.instance.name }} में शायद हार्डवेयर की ख़राबी है: {{ ctx.health.ecc_uncorrected_total }} गंभीर मेमोरी एरर और {{ ctx.health.xid_error_count }} ड्राइवर एरर (Xid) दर्ज हुए हैं। हाल के जॉब के नतीजे ग़लत हो सकते हैं, और सिर्फ़ रीस्टार्ट से यह ठीक नहीं होगा।\n{% elif ctx.cause == 'OVERHEATING' %}\n{{ ctx.instance.name }} शायद ज़्यादा गर्मी की वजह से धीमा है: सबसे गर्म GPU {{ ctx.health.max_temperature_c }} °C पर है, जबकि सीमा {{ ctx.health.max_safe_temperature_c }} °C है। इसे डेटा सेंटर की टीम को देखना होगा; रीस्टार्ट से फ़ायदा नहीं होगा।\n{% elif ctx.cause == 'SOFTWARE_ERROR' %}\n{{ ctx.instance.name }} शायद किसी सॉफ़्टवेयर एरर के बाद अटक गया है: {{ ctx.health.xid_error_count }} ड्राइवर एरर (Xid) दर्ज हुए हैं और हार्डवेयर की रीडिंग सामान्य है। आम तौर पर रीस्टार्ट से यह ठीक हो जाता है।\n{% else %}\n{{ ctx.instance.name }} में कोई ख़राबी नहीं मिली: सबसे गर्म GPU {{ ctx.health.max_temperature_c }} °C पर है, औसत इस्तेमाल {{ ctx.health.average_utilisation_pct }} % है, और कोई गंभीर एरर नहीं है।\n{% endif %}\n"
+          },
+          "bn": {
+            "default": "{% if ctx.cause == 'HARDWARE_FAULT' %}\n{{ ctx.instance.name }}-এ সম্ভবত হার্ডওয়্যারের সমস্যা আছে: {{ ctx.health.ecc_uncorrected_total }}টা গুরুতর মেমরি এরর আর {{ ctx.health.xid_error_count }}টা ড্রাইভার এরর (Xid) ধরা পড়েছে। সাম্প্রতিক জবের ফল ভুল হতে পারে, আর শুধু রিস্টার্টে এটা ঠিক হবে না।\n{% elif ctx.cause == 'OVERHEATING' %}\n{{ ctx.instance.name }} সম্ভবত বেশি গরমের জন্য আস্তে চলছে: সবচেয়ে গরম GPU {{ ctx.health.max_temperature_c }} °C-এ আছে, সীমা {{ ctx.health.max_safe_temperature_c }} °C। এটা ডেটা সেন্টারের টিমকে দেখতে হবে; রিস্টার্টে লাভ হবে না।\n{% elif ctx.cause == 'SOFTWARE_ERROR' %}\n{{ ctx.instance.name }} সম্ভবত কোনো সফটওয়্যার এররের পর আটকে গেছে: {{ ctx.health.xid_error_count }}টা ড্রাইভার এরর (Xid) ধরা পড়েছে, হার্ডওয়্যারের রিডিং স্বাভাবিক। সাধারণত রিস্টার্ট করলে এটা ঠিক হয়ে যায়।\n{% else %}\n{{ ctx.instance.name }}-এ কোনো সমস্যা পাওয়া যায়নি: সবচেয়ে গরম GPU {{ ctx.health.max_temperature_c }} °C-এ আছে, গড় ব্যবহার {{ ctx.health.average_utilisation_pct }} %, আর কোনো গুরুতর এরর নেই।\n{% endif %}\n"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "offer_action": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{% if ctx.action == 'RESTART' %}\nI suggest a restart. What would you like to do?\n{% elif ctx.action == 'OPEN_TICKET' %}\nI suggest a ticket for the data-centre team. What would you like to do?\n{% else %}\nI suggest that an engineer takes a look. What would you like to do?\n{% endif %}\n"
+          },
+          "hi": {
+            "default": "{% if ctx.action == 'RESTART' %}\nसुझाव है कि इंस्टेंस रीस्टार्ट किया जाए। आप क्या करना चाहेंगे?\n{% elif ctx.action == 'OPEN_TICKET' %}\nसुझाव है कि डेटा सेंटर की टीम के लिए टिकट खोला जाए। आप क्या करना चाहेंगे?\n{% else %}\nसुझाव है कि कोई इंजीनियर इसे देखे। आप क्या करना चाहेंगे?\n{% endif %}\n"
+          },
+          "bn": {
+            "default": "{% if ctx.action == 'RESTART' %}\nরিস্টার্ট করার পরামর্শ দেব। আপনি কী করতে চান?\n{% elif ctx.action == 'OPEN_TICKET' %}\nডেটা সেন্টারের টিমের জন্য একটা টিকিট খোলার পরামর্শ দেব। আপনি কী করতে চান?\n{% else %}\nএকজন ইঞ্জিনিয়ার দেখলে ভালো হয়। আপনি কী করতে চান?\n{% endif %}\n"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "action_label": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ {'RESTART': 'Restart it', 'OPEN_TICKET': 'Open a ticket', 'TALK_TO_ENGINEER': 'Talk to an engineer', 'NOTHING': 'Nothing for now'}[item] }}"
+          },
+          "hi": {
+            "default": "{{ {'RESTART': 'रीस्टार्ट करें', 'OPEN_TICKET': 'टिकट खोलें', 'TALK_TO_ENGINEER': 'इंजीनियर से बात', 'NOTHING': 'अभी कुछ नहीं'}[item] }}"
+          },
+          "bn": {
+            "default": "{{ {'RESTART': 'রিস্টার্ট করুন', 'OPEN_TICKET': 'টিকিট খুলুন', 'TALK_TO_ENGINEER': 'ইঞ্জিনিয়ারের সঙ্গে কথা', 'NOTHING': 'এখন কিছু নয়'}[item] }}"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "ticket_opened": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Ticket {{ ctx.ticket.ticket_id }} is open for {{ ctx.instance.name }}, with what I found. The team will reply on the ticket. Please save your checkpoints in the meantime."
+          },
+          "hi": {
+            "default": "{{ ctx.instance.name }} के लिए टिकट {{ ctx.ticket.ticket_id }} खुल गया है, जाँच की जानकारी के साथ। टीम टिकट पर जवाब देगी। तब तक कृपया अपने चेकपॉइंट सेव कर लें।"
+          },
+          "bn": {
+            "default": "{{ ctx.instance.name }}-এর জন্য টিকিট {{ ctx.ticket.ticket_id }} খোলা হয়েছে, যা পাওয়া গেছে তা সহ। টিম টিকিটেই উত্তর দেবে। ততক্ষণে আপনার চেকপয়েন্ট সেভ করে রাখুন।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "incident": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ ctx.instance.name }} can't be reached because of an open incident in {{ ctx.incident.region }}: {{ ctx.incident.summary }} Our engineers are working on it ({{ ctx.incident.incident_id }}), and a restart would not help.{% if ctx.incident.next_update_at is defined and ctx.incident.next_update_at is not none %} Next update: {{ ctx.incident.next_update_at | datetime }}.{% endif %}"
+          },
+          "hi": {
+            "default": "{{ ctx.incident.region }} में चल रही एक समस्या की वजह से {{ ctx.instance.name }} से कनेक्ट नहीं हो पा रहा है। हमारे इंजीनियर इस पर काम कर रहे हैं ({{ ctx.incident.incident_id }}); रीस्टार्ट से फ़ायदा नहीं होगा।{% if ctx.incident.next_update_at is defined and ctx.incident.next_update_at is not none %} अगली जानकारी: {{ ctx.incident.next_update_at | datetime }}।{% endif %}"
+          },
+          "bn": {
+            "default": "{{ ctx.incident.region }}-এ একটা সমস্যা চলছে বলে {{ ctx.instance.name }}-এ কানেক্ট করা যাচ্ছে না। আমাদের ইঞ্জিনিয়াররা কাজ করছেন ({{ ctx.incident.incident_id }}); রিস্টার্টে লাভ হবে না।{% if ctx.incident.next_update_at is defined and ctx.incident.next_update_at is not none %} পরের খবর: {{ ctx.incident.next_update_at | datetime }}।{% endif %}"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "restarting": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ ctx.instance.name }} is restarting right now. Please try again in a few minutes."
+          },
+          "hi": {
+            "default": "{{ ctx.instance.name }} अभी रीस्टार्ट हो रहा है। कृपया कुछ मिनट बाद फिर देखें।"
+          },
+          "bn": {
+            "default": "{{ ctx.instance.name }} এখন রিস্টার্ট হচ্ছে। কয়েক মিনিট পরে আবার দেখুন।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "engineer_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ ctx.account.company }}: {{ ctx.instance.instance_id }} ({{ ctx.instance.gpu_count }} × {{ ctx.instance.gpu_type }}, {{ ctx.instance.region }}). Symptom: {{ ctx.symptom }}. Customer: {{ ctx.problem }}. {{ ctx.note }}. Chosen step: {{ ctx.chosen }}."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "engineers_have_it": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I've passed this to our GPU engineers with everything I found. They'll reply here."
+          },
+          "hi": {
+            "default": "जाँच की सारी जानकारी के साथ यह बात हमारे GPU इंजीनियरों तक पहुँचा दी गई है। वे यहीं जवाब देंगे।"
+          },
+          "bn": {
+            "default": "যা যা পাওয়া গেছে তা সহ বিষয়টা আমাদের GPU ইঞ্জিনিয়ারদের জানানো হয়েছে। তাঁরা এখানেই উত্তর দেবেন।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "support_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ ctx.account.company }}: {{ ctx.instance.instance_id }} could not be checked, its health was not readable. Symptom: {{ ctx.symptom }}. Customer: {{ ctx.problem }}."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "support_has_it": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I can't read the state of {{ ctx.instance.name }} at the moment, so I've passed this to our platform team. They'll check it and reply here."
+          },
+          "hi": {
+            "default": "इस समय {{ ctx.instance.name }} की स्थिति दिखाई नहीं दे रही है, इसलिए यह बात प्लेटफ़ॉर्म टीम को दे दी गई है। वे जाँच करके यहीं जवाब देंगे।"
+          },
+          "bn": {
+            "default": "এই মুহূর্তে {{ ctx.instance.name }}-এর অবস্থা দেখা যাচ্ছে না, তাই প্ল্যাটফর্ম টিমকে জানানো হয়েছে। তাঁরা দেখে এখানেই উত্তর দেবেন।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "delay": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Sorry, this is taking longer than it should. Our team still has your request."
+          },
+          "hi": {
+            "default": "माफ़ कीजिए, इसमें ज़्यादा समय लग रहा है। आपका अनुरोध अब भी हमारी टीम के पास है।"
+          },
+          "bn": {
+            "default": "দুঃখিত, একটু বেশি সময় লাগছে। আপনার অনুরোধ এখনও আমাদের টিমের কাছে আছে।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "expired": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I've closed this check because there was no answer. Write again whenever you want to continue."
+          },
+          "hi": {
+            "default": "जवाब न मिलने पर यह जाँच बंद कर दी गई है। जब भी आगे बढ़ना हो, दोबारा लिखें।"
+          },
+          "bn": {
+            "default": "উত্তর না পাওয়ায় এই পরীক্ষাটা বন্ধ করা হয়েছে। আবার শুরু করতে চাইলে লিখুন।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {
+      "find_cause": "Find the most likely cause of the problem with this GPU instance, and the one next step that\nfits it. You work for the support desk of a GPU cloud and can only read.\n\nHow to work:\n- Start with the instance's health. Then read only what can confirm or rule out a cause:\n  its recent events, active incidents in its region, the account's other instances, and\n  help articles for an error code you saw.\n- Weigh the readings above what the customer believes. The customer's message says what they\n  notice, not why it happens.\n- Prefer the cause that explains every abnormal reading. When two fit equally well, or a\n  reading you need is missing, lower your confidence instead of choosing.\n\nWhat to return:\n- cause: HARDWARE_FAULT for a failing GPU or its memory; OVERHEATING when heat limits the\n  GPUs; SOFTWARE_ERROR when a program or the driver is stuck and the hardware looks sound;\n  NO_FAULT_FOUND when the readings are normal.\n- recommendation: RESTART only when a restart can clear the cause; OPEN_TICKET when the data\n  centre has to repair or cool something; TALK_TO_ENGINEER when the readings do not settle it.\n- confidence: from 0 to 1, how well the readings support this cause.\n- explanation: two or three plain sentences for an engineer, naming the readings you used.\n- evidence: one entry for each tool result that supports the cause, with what it shows.\n"
+    },
+    "accepts": {
+      "named_account": {},
+      "instance_id": {}
+    },
+    "offers": {
+      "instance_id": {
+        "value": "ctx.instance_id"
+      }
+    }
+  },
+  "layout": null
+}

@@ -1,0 +1,34 @@
+# Rule fixture: v020_policy_stray_output (warnings; the graph stays valid)
+graph: {id: main, version: 1, kind: ROOT, title: v020_policy_stray_output}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  decision: {type: local.Decision, source: COMPUTED}
+types:
+  Decision:
+    fields:
+      route: {type: "enum[NETWORK, COST]"}
+entry: decide
+nodes:
+  decide:
+    type: DECIDE
+    policy: triage
+    save_as: ctx.decision
+    edges: {next: done, unknown: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+policies:
+  triage:
+    output:
+      route: {type: "enum[NETWORK, COST]"}
+    rules:
+      - id: R1
+        when: "true"
+        then: {route: "'NETWROK'", result: true}
+      - id: R2
+        when: "false"
+        then: {route: "'COST'"}
+    on_unknown: {route: true}

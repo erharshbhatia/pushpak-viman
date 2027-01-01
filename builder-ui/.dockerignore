@@ -1,0 +1,10 @@
+# Build context of the builder UI image (Dockerfile).
+.env
+.env.*
+node_modules
+dist
+test-results
+playwright-report
+.backend
+.backend-*
+*.tsbuildinfo

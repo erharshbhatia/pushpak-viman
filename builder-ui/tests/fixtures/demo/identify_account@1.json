@@ -1,0 +1,256 @@
+{
+  "graph_id": "identify_account",
+  "version": 1,
+  "kind": "SUBGRAPH",
+  "spec": {
+    "graph": {
+      "id": "identify_account",
+      "version": 1,
+      "kind": "SUBGRAPH",
+      "title": "Find the account",
+      "description": "Find the customer's account from the address they write from",
+      "owner": "customer-support",
+      "connectors": [
+        "gpucloud"
+      ]
+    },
+    "intents": null,
+    "interface": {
+      "inputs": {
+        "named_account": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "outputs": {
+        "account": {
+          "type": "gpucloud.Account",
+          "required": true
+        }
+      },
+      "outcomes": [
+        "IDENTIFIED",
+        "NOT_IDENTIFIED"
+      ]
+    },
+    "requires": null,
+    "params": {},
+    "types": {},
+    "context": {
+      "account": {
+        "type": "gpucloud.Account",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "linked": {
+        "type": "bool",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      }
+    },
+    "entry": "route_by_named",
+    "defaults": null,
+    "nodes": {
+      "route_by_named": {
+        "edges": {
+          "next": [
+            {
+              "when": "has(input.named_account)",
+              "to": "find_named"
+            },
+            {
+              "when": null,
+              "to": "find_by_contact"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "find_named": {
+        "edges": {
+          "next": "remember",
+          "business_error.NOT_FOUND": "tell_not_theirs",
+          "error": "tell_unavailable"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "account": {
+            "tool": "accounts.find",
+            "input": {
+              "identifier": "input.named_account"
+            },
+            "save_as": "ctx.account",
+            "optional": false
+          }
+        },
+        "deadline": "5s"
+      },
+      "find_by_contact": {
+        "edges": {
+          "next": "remember",
+          "business_error.NOT_FOUND": "tell_not_found",
+          "error": "tell_unavailable"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "account": {
+            "tool": "accounts.find",
+            "input": {
+              "identifier": "conversation.contact.mobile"
+            },
+            "save_as": "ctx.account",
+            "optional": false
+          }
+        },
+        "deadline": "5s"
+      },
+      "remember": {
+        "edges": {
+          "confirmed": "identified",
+          "failed": "identified",
+          "unknown": "identified"
+        },
+        "type": "ACT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "tool": "engine.contact.link_customer",
+        "input": {
+          "contact": "conversation.contact.id",
+          "customer_ref": "'gpuaccount:' + ctx.account.account_id"
+        },
+        "idempotency_key": "conversation.contact.id + ':' + ctx.account.account_id",
+        "requires_confirmation": false,
+        "correlate": null,
+        "save_as": "ctx.linked"
+      },
+      "tell_not_theirs": {
+        "edges": {
+          "next": "not_identified"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "not_theirs"
+      },
+      "tell_not_found": {
+        "edges": {
+          "next": "not_identified"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "not_found"
+      },
+      "tell_unavailable": {
+        "edges": {
+          "next": "not_identified"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "unavailable"
+      },
+      "identified": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "IDENTIFIED",
+        "output": {
+          "account": "ctx.account"
+        }
+      },
+      "not_identified": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "NOT_IDENTIFIED",
+        "output": {}
+      }
+    },
+    "policies": {},
+    "responses": {
+      "not_theirs": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I can't open that account from the number you are writing from."
+          },
+          "hi": {
+            "default": "आप जिस नंबर से लिख रहे हैं, उससे वह अकाउंट नहीं खोला जा सकता।"
+          },
+          "bn": {
+            "default": "আপনি যে নম্বর থেকে লিখছেন, সেটা দিয়ে ওই অ্যাকাউন্ট খোলা যাবে না।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "not_found": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I couldn't find an account for the number you are writing from."
+          },
+          "hi": {
+            "default": "आप जिस नंबर से लिख रहे हैं, उससे जुड़ा कोई अकाउंट नहीं मिला।"
+          },
+          "bn": {
+            "default": "আপনি যে নম্বর থেকে লিখছেন, সেটার সঙ্গে যুক্ত কোনো অ্যাকাউন্ট পাওয়া গেল না।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "unavailable": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I can't look up accounts at the moment."
+          },
+          "hi": {
+            "default": "इस समय अकाउंट की जानकारी नहीं मिल पा रही है।"
+          },
+          "bn": {
+            "default": "এই মুহূর্তে অ্যাকাউন্টের তথ্য দেখা যাচ্ছে না।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {}
+  },
+  "layout": null
+}

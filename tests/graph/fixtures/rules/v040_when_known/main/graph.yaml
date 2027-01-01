@@ -1,0 +1,23 @@
+# Rule fixture: v040_when_known (confirm without a confirm_prompt)
+graph: {id: main, version: 1, kind: ROOT, title: v040_when_known}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+context:
+  name: {type: string, source: CUSTOMER}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+entry: ask
+nodes:
+  ask:
+    type: COLLECT
+    prompt: ask
+    slot: {name: name, type: string}
+    max_attempts: 2
+    save_as: ctx.name
+    when_known: {mode: confirm}
+    edges: {next: done, exhausted: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Your name?"}}}

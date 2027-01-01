@@ -1,0 +1,21 @@
+# Rule fixture: v006_read_before_write
+graph: {id: main, version: 1, kind: ROOT, title: v006_read_before_write}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  answer: {type: bool, source: CUSTOMER}
+entry: route
+nodes:
+  route:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.answer", to: done}
+        - {to: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}

@@ -1,0 +1,320 @@
+/* The condition builder (this folder) and the BRANCH routing editor that uses it. Uses the
+   app's tokens (src/app/styles/builder.css :root). */
+
+.condition {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.condition-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.condition-group:not(.root) {
+  border-left: 2px solid var(--border);
+  padding-left: var(--space-2);
+}
+
+.condition-rule .row {
+  flex-wrap: wrap;
+}
+
+.condition-rule select,
+.condition-rule input:not([type="checkbox"]) {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.condition-values {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  font-size: 12px;
+}
+
+.condition-values label {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.condition-add {
+  gap: var(--space-1);
+}
+
+.condition-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.condition-preview {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--muted);
+}
+
+.condition-custom-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.condition-code {
+  display: block;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+/* A field heading that labels a group of controls (the guard, the BRANCH field), styled as the
+   app's `.field-head > label`. */
+.field-head > .field-label {
+  font-weight: 600;
+  font-size: 12px;
+}
+
+/* Inside a node editor field the app stretches every select to full width; the builder's
+   row controls size to their content so a row reads as one line where it fits. */
+.field .condition select,
+.field .condition input:not([type="checkbox"]):not([type="radio"]),
+.branch-route .condition select,
+.branch-route .condition input:not([type="checkbox"]):not([type="radio"]) {
+  width: auto;
+  max-width: 100%;
+}
+
+/* BRANCH routing (pages/draft/ui/editors/edges/BranchRouting.tsx). */
+.branch-mode {
+  border: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.branch-mode legend {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.branch-confirm {
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+  padding: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.branch-routes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.branch-route {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.branch-route-head {
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.branch-goto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.branch-otherwise {
+  margin-top: var(--space-2);
+}
+
+.branch-exits {
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-2);
+}
+
+.branch-exits h4,
+.branch-cases h4 {
+  margin: 0 0 var(--space-1);
+  font-size: 12px;
+}
+
+.branch-exit-meaning {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+table.branch-case-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+table.branch-case-table td {
+  padding: 2px var(--space-1);
+  font-size: 12px;
+  vertical-align: top;
+}
+
+table.branch-case-table select,
+table.branch-case-table input {
+  max-width: 100%;
+}
+
+/* The rows inside "has an item where". */
+.condition-items {
+  margin-left: var(--space-3);
+  border-left: 2px dashed var(--border);
+  padding-left: var(--space-2);
+}
+
+/* The split's selects stay inside the panel. A select is as
+   wide as its longest option (a long step name) unless told otherwise, which ran the targets
+   past the panel's right edge. */
+.branch-routing select,
+.branch-routing input:not([type="checkbox"]):not([type="radio"]) {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.branch-goto > select {
+  flex: 1 1 10em;
+  width: auto;
+}
+
+table.branch-case-table {
+  table-layout: fixed;
+}
+
+table.branch-case-table td:first-child {
+  width: 40%;
+  overflow-wrap: anywhere;
+}
+
+table.branch-case-table td:last-child {
+  width: 2em;
+}
+
+table.branch-case-table select {
+  width: 100%;
+}
+
+.branch-routing .row {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* The shared target picker is an inline wrapper around its select: let it shrink with the row. */
+.branch-routing .target-picker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  flex: 1 1 10em;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.branch-routing .target-picker > select {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Conditions and the split's routes in the console look (inside the console's `.legacy-kit`). */
+/* --- Conditions (conditions/ConditionBuilder) --------------------------------------------- */
+
+.legacy-kit .condition-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--color-canvas);
+}
+
+.legacy-kit .condition-group:not(.root) {
+  padding-left: 10px;
+  border-left: 2px solid var(--color-border);
+}
+
+.legacy-kit .condition-preview {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-secondary);
+}
+
+.legacy-kit .condition-code {
+  padding: 6px 9px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: 6px;
+  background: var(--color-subtle);
+  font-size: 11px;
+}
+
+/* --- Split the path (editors/edges/BranchRouting) ----------------------------------------- */
+
+.legacy-kit .branch-routes {
+  gap: 10px;
+}
+
+.legacy-kit .branch-route {
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.legacy-kit .branch-route-head {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.legacy-kit .branch-goto {
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.legacy-kit .branch-otherwise {
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.legacy-kit .branch-confirm {
+  border-color: var(--color-warning-border);
+  border-radius: 8px;
+  background: var(--color-warning-bg);
+}
+
+.legacy-kit table.branch-case-table td {
+  padding: 3px 4px;
+}

@@ -1,0 +1,52 @@
+# Eval fixture: a subgraph with a choice, then a yes/no question, so a greeting at a
+# question inside a subgraph is measured.
+graph:
+  id: ev_slot
+  version: 1
+  kind: SUBGRAPH
+  title: Pick a time slot
+
+interface:
+  inputs: {}
+  outputs:
+    slot: {type: string}
+  outcomes: [SET, NOT_SET]
+
+context:
+  slot: {type: "enum[MORNING, EVENING]", source: CUSTOMER}
+
+entry: pick_slot
+
+nodes:
+  pick_slot:
+    type: CHOOSE
+    prompt: slot_pick
+    choices: [MORNING, EVENING]
+    choice_labels: slot_label
+    save_as: ctx.slot
+    edges: {next: confirm_slot}
+
+  confirm_slot:
+    type: CONFIRM
+    prompt: slot_confirm
+    edges: {"yes": set, "no": not_set}
+
+  set:
+    type: COMPLETE
+    outcome: SET
+    output: {slot: ctx.slot}
+
+  not_set:
+    type: COMPLETE
+    outcome: NOT_SET
+
+responses:
+  slot_pick:
+    mode: TEMPLATE
+    text: {en: {default: "When should we call you?"}}
+  slot_label:
+    mode: TEMPLATE
+    text: {en: {default: "{% if item == 'MORNING' %}Morning{% else %}Evening{% endif %}"}}
+  slot_confirm:
+    mode: TEMPLATE
+    text: {en: {default: "Shall we call you in the {{ ctx.slot }}?"}}

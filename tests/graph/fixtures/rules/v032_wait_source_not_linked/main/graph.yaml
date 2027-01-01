@@ -1,0 +1,53 @@
+# Rule fixture: v032_wait_source_not_linked (a warning: a status-update wait whose
+# source no action before it links can only be answered by a correlation made elsewhere).
+# `renewals.create` declares its `renewal` updates, so `await_decision`
+# (no `correlate`) is linked and names its `key` (V037); `await_early` waits before that action and
+# `await_restart` waits on a source no action here starts.
+graph: {id: main, version: 1, kind: ROOT, title: v032_wait_source_not_linked, connectors: [reserve]}
+intents:
+  - id: RENEW
+    description: Customer renews a reservation
+    examples: {en: ["renew my reservation"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  request: {type: reserve.RenewalRequest, source: ENTERPRISE}
+  early: {type: "map<string, string>", source: ENTERPRISE}
+  decision: {type: "map<string, string>", source: ENTERPRISE}
+  restart: {type: "map<string, string>", source: ENTERPRISE}
+  failed: {type: "map<string, string>", source: ENTERPRISE}
+entry: await_early
+nodes:
+  await_early:
+    type: WAIT_EVENT
+    source: renewal
+    timeout: 1h
+    save_as: ctx.early
+    edges: {next: request, timeout: request}
+  request:
+    type: ACT
+    tool: renewals.create
+    input: {account_id: "'acct-1001'", reservation_id: "'RSV-1'", price: "1.0", channel: "'EMAIL'"}
+    idempotency_key: "'request:' + traversal.id"
+    save_as: ctx.request
+    edges: {confirmed: await_decision, failed: await_failed, unknown: done}
+  await_decision:
+    type: WAIT_EVENT
+    source: renewal
+    key: ctx.request.request_id
+    timeout: 1h
+    save_as: ctx.decision
+    edges: {next: await_restart, timeout: done}
+  await_failed:                   # only after `failed`: nothing was registered
+    type: WAIT_EVENT
+    source: renewal
+    timeout: 1h
+    save_as: ctx.failed
+    edges: {next: done, timeout: done}
+  await_restart:
+    type: WAIT_EVENT
+    source: instance_operation
+    timeout: 1h
+    save_as: ctx.restart
+    edges: {next: done, timeout: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}

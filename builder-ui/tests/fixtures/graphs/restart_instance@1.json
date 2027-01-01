@@ -1,0 +1,1551 @@
+{
+  "graph_id": "restart_instance",
+  "version": 1,
+  "kind": "ROOT",
+  "spec": {
+    "graph": {
+      "id": "restart_instance",
+      "version": 1,
+      "kind": "ROOT",
+      "title": "Restart an instance",
+      "description": "Restart a GPU instance and tell the customer when it is back",
+      "owner": "compute-operations",
+      "connectors": [
+        "gpucloud"
+      ]
+    },
+    "intents": [
+      {
+        "id": "RESTART_INSTANCE",
+        "description": "Customer wants a GPU instance restarted or rebooted",
+        "examples": {
+          "en": [
+            "restart my instance",
+            "please reboot my GPU server",
+            "my node is stuck, restart it",
+            "can you power cycle the machine",
+            "reboot the training box"
+          ],
+          "hi": [
+            "mera instance restart kar do"
+          ]
+        },
+        "buttons": [
+          "menu.restart_instance"
+        ]
+      }
+    ],
+    "interface": null,
+    "requires": {
+      "assurance": "L1",
+      "channels": [
+        "WEB",
+        "WHATSAPP",
+        "CLI"
+      ]
+    },
+    "params": {
+      "max_restarts": 3,
+      "restart_window": "6h",
+      "cooldown_minutes": 45,
+      "callback_wait": "12m",
+      "poll_interval": "2m",
+      "max_polls": 4,
+      "max_sends": 3,
+      "max_rechecks": 2
+    },
+    "types": {
+      "Cooldown": {
+        "fields": {
+          "blocked": {
+            "type": "bool",
+            "required": true
+          },
+          "until": {
+            "type": "datetime",
+            "required": false
+          },
+          "expired": {
+            "type": "bool",
+            "required": true
+          }
+        }
+      },
+      "TicketResult": {
+        "fields": {
+          "ticket_id": {
+            "type": "string",
+            "required": false
+          },
+          "status": {
+            "type": "string",
+            "required": false
+          }
+        }
+      }
+    },
+    "context": {
+      "account": {
+        "type": "gpucloud.Account",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "instances": {
+        "type": "list<gpucloud.Instance>",
+        "source": "ENTERPRISE",
+        "freshness": "NEAR",
+        "pii": false
+      },
+      "target": {
+        "type": "gpucloud.Instance",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "health": {
+        "type": "gpucloud.InstanceHealth",
+        "source": "ENTERPRISE",
+        "freshness": "REALTIME",
+        "pii": false
+      },
+      "recent": {
+        "type": "list<gpucloud.InstanceEvent>",
+        "source": "ENTERPRISE",
+        "freshness": "NEAR",
+        "pii": false
+      },
+      "seen_status": {
+        "type": "string",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "likely_cause": {
+        "type": "enum[DRIVER_ERROR, NOT_RESPONDING, SLOW, PLANNED]",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "cause": {
+        "type": "enum[DRIVER_ERROR, NOT_RESPONDING, SLOW, PLANNED]",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "restarts": {
+        "type": "engine.Counter",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "cooldown": {
+        "type": "local.Cooldown",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "sends": {
+        "type": "int",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "rechecks": {
+        "type": "int",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "polls": {
+        "type": "int",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "operation": {
+        "type": "gpucloud.InstanceOperation",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "update": {
+        "type": "gpucloud.InstanceOperationEvent",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "progress": {
+        "type": "gpucloud.InstanceOperation",
+        "source": "ENTERPRISE",
+        "freshness": "REALTIME",
+        "pii": false
+      },
+      "finished_at": {
+        "type": "datetime",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "after_failure": {
+        "type": "enum[TRY_AGAIN, OPEN_TICKET, STOP]",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "ticket": {
+        "type": "local.TicketResult",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      }
+    },
+    "entry": "find_customer",
+    "defaults": {
+      "prompt_ttl": "12h",
+      "on_prompt_expired": "expired_close"
+    },
+    "nodes": {
+      "find_customer": {
+        "edges": {
+          "FOUND": "load_instances",
+          "NOT_FOUND": "done_no_account"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "find_account@1",
+        "input": {
+          "purpose": "'RESTART'"
+        },
+        "save_as": "ctx"
+      },
+      "load_instances": {
+        "edges": {
+          "next": "how_many",
+          "error": "handoff_unavailable"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "instances": {
+            "tool": "instances.list",
+            "input": {
+              "account_id": "ctx.account.account_id"
+            },
+            "save_as": "ctx.instances",
+            "optional": false
+          }
+        },
+        "deadline": null
+      },
+      "how_many": {
+        "edges": {
+          "next": [
+            {
+              "when": "count(ctx.instances) == 0",
+              "to": "tell_none"
+            },
+            {
+              "when": "count(ctx.instances) == 1",
+              "to": "use_only_one"
+            },
+            {
+              "when": null,
+              "to": "choose_instance"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "tell_none": {
+        "edges": {
+          "next": "done_not_restarted"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "no_instances"
+      },
+      "use_only_one": {
+        "edges": {
+          "next": "read_restarts"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.target": "first(ctx.instances)"
+        }
+      },
+      "choose_instance": {
+        "edges": {
+          "next": "read_restarts"
+        },
+        "type": "CHOOSE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "choose_instance",
+        "prompt_ttl": null,
+        "options": "ctx.instances",
+        "option_id": "item.instance_id",
+        "option_label": "instance_option",
+        "extra_options": [],
+        "choices": null,
+        "choice_labels": null,
+        "first": null,
+        "save_as": "ctx.target"
+      },
+      "read_restarts": {
+        "edges": {
+          "next": "decide_cooldown",
+          "error": "tell_unverified"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "restarts": {
+            "tool": "engine.counter.get",
+            "input": {
+              "namespace": "'instance.restarts'",
+              "subject": "'instance:' + ctx.target.instance_id"
+            },
+            "save_as": "ctx.restarts",
+            "optional": false
+          }
+        },
+        "deadline": null
+      },
+      "decide_cooldown": {
+        "edges": {
+          "next": [
+            {
+              "when": "ctx.cooldown.blocked",
+              "to": "tell_resting"
+            },
+            {
+              "when": "ctx.cooldown.expired",
+              "to": "forget_restarts"
+            },
+            {
+              "when": null,
+              "to": "start_counts"
+            }
+          ],
+          "unknown": "tell_unverified"
+        },
+        "type": "DECIDE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "policy": "cooldown",
+        "save_as": "ctx.cooldown"
+      },
+      "forget_restarts": {
+        "edges": {
+          "confirmed": "start_counts",
+          "failed": "tell_unverified",
+          "unknown": "tell_unverified"
+        },
+        "type": "ACT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "tool": "engine.counter.reset",
+        "input": {
+          "namespace": "'instance.restarts'",
+          "subject": "'instance:' + ctx.target.instance_id"
+        },
+        "idempotency_key": "'rested:' + ctx.target.instance_id + ':' + string(ctx.restarts.last_event_at)",
+        "requires_confirmation": false,
+        "correlate": null,
+        "save_as": "ctx.restarts"
+      },
+      "start_counts": {
+        "edges": {
+          "next": "load_health"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.sends": 1,
+          "ctx.polls": 0,
+          "ctx.rechecks": 0
+        }
+      },
+      "load_health": {
+        "edges": {
+          "next": "remember_status",
+          "error": "handoff_unavailable"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "health": {
+            "tool": "instances.get_health",
+            "input": {
+              "account_id": "ctx.account.account_id",
+              "instance_id": "ctx.target.instance_id"
+            },
+            "save_as": "ctx.health",
+            "optional": false
+          },
+          "recent": {
+            "tool": "instances.list_events",
+            "input": {
+              "account_id": "ctx.account.account_id",
+              "instance_id": "ctx.target.instance_id",
+              "hours": 24
+            },
+            "save_as": "ctx.recent",
+            "optional": true
+          }
+        },
+        "deadline": "5s"
+      },
+      "remember_status": {
+        "edges": {
+          "next": "show_health"
+        },
+        "type": "SET",
+        "title": null,
+        "description": "ctx.health is REALTIME: after a question it reads UNKNOWN. Keep the status the customer is shown; the restart is only sent while the instance still has it (check_status, compare_status).\n",
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.seen_status": "ctx.health.status",
+          "ctx.likely_cause": "ctx.health.xid_error_count > 0 ? 'DRIVER_ERROR' : 'NOT_RESPONDING'"
+        }
+      },
+      "show_health": {
+        "edges": {
+          "next": "confirm_restart"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "health_summary"
+      },
+      "confirm_restart": {
+        "edges": {
+          "yes": "ask_cause",
+          "no": "done_not_restarted"
+        },
+        "type": "CONFIRM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "confirm_restart",
+        "prompt_ttl": null
+      },
+      "ask_cause": {
+        "edges": {
+          "next": "check_status"
+        },
+        "type": "CHOOSE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_cause",
+        "prompt_ttl": null,
+        "options": null,
+        "option_id": null,
+        "option_label": null,
+        "extra_options": [],
+        "choices": [
+          "DRIVER_ERROR",
+          "NOT_RESPONDING",
+          "SLOW",
+          "PLANNED"
+        ],
+        "choice_labels": "cause_label",
+        "first": "has(ctx.likely_cause) ? ctx.likely_cause : UNKNOWN",
+        "save_as": "ctx.cause"
+      },
+      "check_status": {
+        "edges": {
+          "next": "compare_status",
+          "error": "handoff_unavailable"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "health": {
+            "tool": "instances.get_health",
+            "input": {
+              "account_id": "ctx.account.account_id",
+              "instance_id": "ctx.target.instance_id"
+            },
+            "save_as": "ctx.health",
+            "optional": false
+          }
+        },
+        "deadline": null
+      },
+      "compare_status": {
+        "edges": {
+          "next": [
+            {
+              "when": "ctx.health.status == ctx.seen_status",
+              "to": "send_restart"
+            },
+            {
+              "when": "ctx.rechecks >= params.max_rechecks",
+              "to": "tell_unstable"
+            },
+            {
+              "when": null,
+              "to": "count_recheck"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": "The customer agreed to restart an instance in ctx.seen_status; another status is shown and asked again",
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "count_recheck": {
+        "edges": {
+          "next": "tell_changed"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.rechecks": "ctx.rechecks + 1"
+        }
+      },
+      "tell_changed": {
+        "edges": {
+          "next": "load_health"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "status_changed"
+      },
+      "tell_unstable": {
+        "edges": {
+          "next": "done_not_restarted"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "status_unstable"
+      },
+      "send_restart": {
+        "edges": {
+          "confirmed": "tell_started",
+          "failed": "tell_not_sent",
+          "unknown": "tell_not_sent"
+        },
+        "type": "ACT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "tool": "instances.restart",
+        "input": {
+          "account_id": "ctx.account.account_id",
+          "instance_id": "ctx.target.instance_id",
+          "reason": "'Customer request: ' + ctx.cause"
+        },
+        "idempotency_key": "ctx.target.instance_id + ':' + traversal.id + ':' + string(ctx.sends)",
+        "requires_confirmation": true,
+        "correlate": {
+          "source": "instance_operation",
+          "key": "result.operation_id"
+        },
+        "save_as": "ctx.operation"
+      },
+      "tell_started": {
+        "edges": {
+          "next": "await_restart"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "restart_started"
+      },
+      "await_restart": {
+        "edges": {
+          "next": "route_update",
+          "timeout": "poll_restart",
+          "hint.rack_monitor": "check_after_hint",
+          "turn": "tell_in_progress"
+        },
+        "type": "WAIT_EVENT",
+        "title": null,
+        "description": null,
+        "timeout": "params.callback_wait",
+        "guard": null,
+        "source": "instance_operation",
+        "key": "ctx.operation.operation_id",
+        "hints": [
+          "rack_monitor"
+        ],
+        "save_as": "ctx.update"
+      },
+      "route_update": {
+        "edges": {
+          "SUCCEEDED": "finished_by_update",
+          "FAILED": "record_failure",
+          "default": "poll_restart"
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": "Only the signed update or the operation itself proves the restart finished",
+        "timeout": null,
+        "guard": null,
+        "switch": "ctx.update.status"
+      },
+      "finished_by_update": {
+        "edges": {
+          "next": "check_result"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.finished_at": "ctx.update.occurred_at"
+        }
+      },
+      "finished_by_poll": {
+        "edges": {
+          "next": "check_result"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.finished_at": "ctx.progress.finished_at"
+        }
+      },
+      "check_after_hint": {
+        "edges": {
+          "next": "route_after_hint",
+          "error": "await_restart"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": "The rack monitor only hints; ask the API and keep waiting unless it is final",
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "progress": {
+            "tool": "instances.get_operation",
+            "input": {
+              "account_id": "ctx.account.account_id",
+              "operation_id": "ctx.operation.operation_id"
+            },
+            "save_as": "ctx.progress",
+            "optional": false
+          }
+        },
+        "deadline": null
+      },
+      "route_after_hint": {
+        "edges": {
+          "SUCCEEDED": "finished_by_poll",
+          "FAILED": "record_failure",
+          "default": "await_restart"
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": "ctx.progress.status"
+      },
+      "tell_in_progress": {
+        "edges": {
+          "next": "await_restart"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": "The customer wrote while we wait; the wait stays open",
+        "timeout": null,
+        "guard": null,
+        "message": "in_progress"
+      },
+      "poll_restart": {
+        "edges": {
+          "next": "route_progress",
+          "error": "still_going"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "progress": {
+            "tool": "instances.get_operation",
+            "input": {
+              "account_id": "ctx.account.account_id",
+              "operation_id": "ctx.operation.operation_id"
+            },
+            "save_as": "ctx.progress",
+            "optional": false
+          }
+        },
+        "deadline": null
+      },
+      "route_progress": {
+        "edges": {
+          "SUCCEEDED": "finished_by_poll",
+          "FAILED": "record_failure",
+          "IN_PROGRESS": "still_going",
+          "default": "still_going"
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": "ctx.progress.status"
+      },
+      "still_going": {
+        "edges": {
+          "next": [
+            {
+              "when": "ctx.polls >= params.max_polls",
+              "to": "handoff_stuck"
+            },
+            {
+              "when": null,
+              "to": "tell_still_going"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "tell_still_going": {
+        "edges": {
+          "next": "count_poll"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "still_going"
+      },
+      "count_poll": {
+        "edges": {
+          "next": "wait_to_poll"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.polls": "ctx.polls + 1"
+        }
+      },
+      "wait_to_poll": {
+        "edges": {
+          "next": "poll_restart"
+        },
+        "type": "WAIT_TIMER",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "duration": "params.poll_interval"
+      },
+      "check_result": {
+        "edges": {
+          "next": "tell_restarted",
+          "error": "tell_restarted"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "health": {
+            "tool": "instances.get_health",
+            "input": {
+              "account_id": "ctx.account.account_id",
+              "instance_id": "ctx.target.instance_id"
+            },
+            "save_as": "ctx.health",
+            "optional": false
+          }
+        },
+        "deadline": null
+      },
+      "tell_restarted": {
+        "edges": {
+          "next": "count_restart"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "restarted"
+      },
+      "count_restart": {
+        "edges": {
+          "confirmed": "another_instance",
+          "failed": "another_instance",
+          "unknown": "another_instance"
+        },
+        "type": "ACT",
+        "title": null,
+        "description": "Every finished restart counts toward the cooldown, whoever asked for it",
+        "timeout": null,
+        "guard": null,
+        "tool": "engine.counter.increment",
+        "input": {
+          "namespace": "'instance.restarts'",
+          "subject": "'instance:' + ctx.target.instance_id",
+          "event_ref": "ctx.operation.operation_id",
+          "window": "duration(params.restart_window)"
+        },
+        "idempotency_key": "ctx.operation.operation_id + ':counted'",
+        "requires_confirmation": false,
+        "correlate": null,
+        "save_as": "ctx.restarts"
+      },
+      "another_instance": {
+        "edges": {
+          "yes": "clear_for_next",
+          "no": "ask_feedback",
+          "timeout": "done_restarted"
+        },
+        "type": "CONFIRM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "another_instance",
+        "prompt_ttl": null
+      },
+      "clear_for_next": {
+        "edges": {
+          "next": "load_instances"
+        },
+        "type": "SET",
+        "title": null,
+        "description": "Forget this instance's facts so the next restart cannot reuse them",
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.target": "UNKNOWN",
+          "ctx.operation": "UNKNOWN",
+          "ctx.finished_at": "UNKNOWN",
+          "ctx.likely_cause": "UNKNOWN"
+        }
+      },
+      "record_failure": {
+        "edges": {
+          "confirmed": "too_many",
+          "failed": "too_many",
+          "unknown": "tell_unverified"
+        },
+        "type": "ACT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "tool": "engine.counter.increment",
+        "input": {
+          "namespace": "'instance.restarts'",
+          "subject": "'instance:' + ctx.target.instance_id",
+          "event_ref": "ctx.operation.operation_id",
+          "window": "duration(params.restart_window)"
+        },
+        "idempotency_key": "ctx.operation.operation_id + ':failed'",
+        "requires_confirmation": false,
+        "correlate": null,
+        "save_as": "ctx.restarts"
+      },
+      "too_many": {
+        "edges": {
+          "next": [
+            {
+              "when": "ctx.restarts.count >= params.max_restarts",
+              "to": "tell_resting_now"
+            },
+            {
+              "when": null,
+              "to": "choose_next"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "choose_next": {
+        "edges": {
+          "next": [
+            {
+              "when": "ctx.after_failure == 'TRY_AGAIN'",
+              "to": "next_send"
+            },
+            {
+              "when": "ctx.after_failure == 'OPEN_TICKET'",
+              "to": "file_ticket"
+            },
+            {
+              "when": null,
+              "to": "done_not_restarted"
+            }
+          ]
+        },
+        "type": "CHOOSE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "restart_failed",
+        "prompt_ttl": null,
+        "options": null,
+        "option_id": null,
+        "option_label": null,
+        "extra_options": [],
+        "choices": [
+          "TRY_AGAIN",
+          "OPEN_TICKET",
+          "STOP"
+        ],
+        "choice_labels": "next_label",
+        "first": null,
+        "save_as": "ctx.after_failure"
+      },
+      "next_send": {
+        "edges": {
+          "next": "load_health"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.sends": "ctx.sends + 1",
+          "ctx.polls": 0
+        }
+      },
+      "file_ticket": {
+        "edges": {
+          "OPENED": "done_ticket",
+          "REUSED": "done_ticket",
+          "DECLINED": "done_not_restarted",
+          "NOT_OPENED": "done_not_restarted"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "open_ticket@1",
+        "input": {
+          "account": "ctx.account",
+          "instance_id": "ctx.target.instance_id",
+          "problem": "'RESTART_FAILED'",
+          "concern": "'restart requested: ' + ctx.cause",
+          "findings": "'operation ' + ctx.operation.operation_id + ' failed'"
+        },
+        "save_as": "ctx.ticket"
+      },
+      "tell_not_sent": {
+        "edges": {
+          "next": "confirm_resend"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "not_sent"
+      },
+      "confirm_resend": {
+        "edges": {
+          "yes": "sends_left",
+          "no": "done_not_restarted"
+        },
+        "type": "CONFIRM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "confirm_resend",
+        "prompt_ttl": null
+      },
+      "sends_left": {
+        "edges": {
+          "next": [
+            {
+              "when": "ctx.sends >= params.max_sends",
+              "to": "handoff_unavailable"
+            },
+            {
+              "when": null,
+              "to": "next_send"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "tell_resting": {
+        "edges": {
+          "next": "done_resting"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "resting"
+      },
+      "tell_resting_now": {
+        "edges": {
+          "next": "done_resting"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "resting_now"
+      },
+      "tell_unverified": {
+        "edges": {
+          "next": "done_not_restarted"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "unverified"
+      },
+      "ask_feedback": {
+        "edges": {
+          "DONE": "done_restarted"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "collect_feedback@1",
+        "input": {
+          "topic": "'RESTART'",
+          "account_id": "ctx.account.account_id"
+        },
+        "save_as": null
+      },
+      "handoff_unavailable": {
+        "edges": {
+          "release": "done_not_restarted",
+          "sla_breach": "done_not_restarted"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "compute_operations",
+        "reason_codes": "['COMPUTE_API_UNAVAILABLE']",
+        "summary": "handoff_unavailable_summary",
+        "customer_message": "handoff_unavailable_customer",
+        "sla": "15m"
+      },
+      "handoff_stuck": {
+        "edges": {
+          "release": "done_not_restarted",
+          "sla_breach": "done_not_restarted"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "compute_operations",
+        "reason_codes": "['RESTART_NOT_CONFIRMED']",
+        "summary": "handoff_stuck_summary",
+        "customer_message": "handoff_stuck_customer",
+        "sla": "10m"
+      },
+      "done_restarted": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "RESTARTED",
+        "output": {}
+      },
+      "done_not_restarted": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "NOT_RESTARTED",
+        "output": {}
+      },
+      "done_ticket": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "TICKET_OPENED",
+        "output": {}
+      },
+      "done_resting": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "RESTARTS_LOCKED",
+        "output": {}
+      },
+      "done_no_account": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "NO_ACCOUNT",
+        "output": {}
+      },
+      "expired_close": {
+        "edges": {
+          "next": "done_expired"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "expired"
+      },
+      "done_expired": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "EXPIRED",
+        "output": {}
+      }
+    },
+    "policies": {
+      "cooldown": {
+        "output": {
+          "blocked": {
+            "type": "bool",
+            "required": true
+          },
+          "until": {
+            "type": "datetime",
+            "required": false
+          },
+          "expired": {
+            "type": "bool",
+            "required": true
+          }
+        },
+        "rules": [
+          {
+            "id": "C1_RESTING",
+            "when": "ctx.restarts.count >= params.max_restarts && now < ctx.restarts.last_event_at + duration(string(params.cooldown_minutes) + 'm')",
+            "then": {
+              "blocked": true,
+              "until": "ctx.restarts.last_event_at + duration(string(params.cooldown_minutes) + 'm')",
+              "expired": false
+            }
+          },
+          {
+            "id": "C2_RESTED",
+            "when": "ctx.restarts.count >= params.max_restarts",
+            "then": {
+              "blocked": false,
+              "expired": true
+            }
+          },
+          {
+            "id": "C3_FREE",
+            "when": "true",
+            "then": {
+              "blocked": false,
+              "expired": false
+            }
+          }
+        ],
+        "on_unknown": {
+          "blocked": true,
+          "expired": false
+        }
+      }
+    },
+    "responses": {
+      "no_instances": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Your account has no GPU instances right now, so there is nothing to restart."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "choose_instance": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Which instance should I restart?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "instance_option": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ item.name }} · {{ item.gpu_count }}× {{ item.gpu_type }} · {{ item.region }}"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "health_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ ctx.target.name }} ({{ ctx.target.instance_id }}) is {{ ctx.health.status | lower }}.\nAverage GPU use: {{ ctx.health.average_utilisation_pct }}%\nHottest GPU: {{ ctx.health.max_temperature_c }} °C\n{% if ctx.health.xid_error_count %}Driver errors today: {{ ctx.health.xid_error_count }}{% else %}No driver errors today{% endif %}\n{% if ctx.recent is defined and ctx.recent | length > 0 %}Latest event: {{ ctx.recent[0].message }}{% endif %}\n"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "confirm_restart": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "A restart stops every job on {{ ctx.target.name }}. Restart it now?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "ask_cause": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "What made you ask for a restart?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "cause_label": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ {'DRIVER_ERROR': 'Driver errors', 'NOT_RESPONDING': 'It does not respond', 'SLOW': 'It is slow', 'PLANNED': 'Planned work'}[item] }}"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "status_changed": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The instance changed while we talked. This is how it looks now."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "status_unstable": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The instance keeps changing state, so I won't restart it now. Please try again in a few minutes."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "restart_started": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The restart of {{ ctx.target.name }} has begun (operation {{ ctx.operation.operation_id }}). It usually takes five minutes."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "in_progress": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Operation {{ ctx.operation.operation_id }} is still running. I'll write as soon as it ends; there is no need to restart again."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "still_going": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The instance is still restarting. I'll keep checking."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "restarted": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ ctx.target.name }} is back{% if ctx.finished_at is defined %} since {{ ctx.finished_at | datetime }}{% endif %}.{% if ctx.health is defined %} Hottest GPU: {{ ctx.health.max_temperature_c }} °C.{% endif %} You can start your jobs again."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "another_instance": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Should I restart another instance?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "restart_failed": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The restart did not finish. What should we do next?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "next_label": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ {'TRY_AGAIN': 'Try again', 'OPEN_TICKET': 'Open a ticket', 'STOP': 'Leave it'}[item] }}"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "not_sent": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I couldn't hand the restart of {{ ctx.target.name }} to the data centre just now."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "confirm_resend": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Shall I try to send it once more?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "resting": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "This instance was restarted {{ params.max_restarts }} times in a short while. Restarts open again at {{ ctx.cooldown.until | datetime }}."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "resting_now": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "That was restart {{ ctx.restarts.count }} of {{ params.max_restarts }}, so restarts pause for {{ params.cooldown_minutes }} minutes to protect the hardware."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "unverified": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I can't check this instance's restart history, so I won't restart it now. Please try again shortly."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "expired": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I didn't hear back, so I closed this restart request. Nothing more was sent. Write any time to start again."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "handoff_unavailable_customer": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I can't reach the compute systems right now, so an operations engineer will take this over."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "handoff_unavailable_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Compute API unavailable while restarting for {{ ctx.account.account_id }}{% if ctx.operation is defined %} (last operation {{ ctx.operation.operation_id }}){% endif %}."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "handoff_stuck_customer": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The restart is taking longer than it should. Our data-centre team will look at the machine and write to you here."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "handoff_stuck_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Operation {{ ctx.operation.operation_id }} still running after {{ ctx.polls }} checks."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {}
+  },
+  "layout": null
+}

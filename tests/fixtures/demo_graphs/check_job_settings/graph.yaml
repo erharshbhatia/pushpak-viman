@@ -1,0 +1,61 @@
+# check_job_settings@1: explain the usual causes of a slow job, then check whether it helped.
+# `context.next_question` is declared and never used on purpose (a V031 warning in a stored graph).
+graph:
+  id: check_job_settings
+  version: 1
+  kind: SUBGRAPH
+  title: Check the job's settings
+  description: Explain the usual causes of a slow job and ask whether that helped
+  owner: platform-support
+
+interface:
+  outcomes: [EXPLAINED, TICKET_NEEDED]
+
+context:
+  asked:         {type: list<string>, source: COMPUTED}
+  next_question: {type: string,       source: COMPUTED}
+
+entry: explain
+
+nodes:
+  explain:
+    type: RESPOND
+    message: explain
+    edges: {next: satisfied}
+
+  satisfied:
+    type: SUBGRAPH
+    graph: satisfaction_check@1
+    input: {asked: "['batch_size']", next_questions: "['batch_size', 'data_loader']"}
+    save_as: ctx
+    edges: {SATISFIED: explained, NOT_SATISFIED: route_next, ESCALATE: ticket_needed}
+
+  route_next:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "'data_loader' in ctx.asked", to: explain_loader}
+        - {to: ticket_needed}
+
+  explain_loader:
+    type: RESPOND
+    message: explain_loader
+    edges: {next: satisfied_again}
+
+  satisfied_again:
+    type: SUBGRAPH
+    graph: satisfaction_check@1
+    input: {asked: ctx.asked, next_questions: "['batch_size', 'data_loader']"}
+    save_as: ctx
+    edges: {SATISFIED: explained, NOT_SATISFIED: ticket_needed, ESCALATE: ticket_needed}
+
+  explained:     {type: COMPLETE, outcome: EXPLAINED}
+  ticket_needed: {type: COMPLETE, outcome: TICKET_NEEDED}
+
+responses:
+  explain:
+    mode: TEMPLATE
+    text: {en: {default: "A small batch size often leaves a GPU waiting. Try doubling it."}}
+  explain_loader:
+    mode: TEMPLATE
+    text: {en: {default: "A slow data loader has the same effect. Try more loader workers."}}

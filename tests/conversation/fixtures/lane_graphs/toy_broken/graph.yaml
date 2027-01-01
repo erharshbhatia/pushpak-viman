@@ -1,0 +1,13 @@
+# Two-lanes test graph: fails at once with nothing said, so the
+# conversation's own failure line is held until the front request ends.
+graph: {id: toy_broken, version: 1, kind: ROOT, title: Toy broken}
+intents:
+  - id: TOY_BROKEN
+    description: Customer wants a broken thing checked
+    examples: {en: ["check the broken thing"]}
+    buttons: [menu.toy_broken]
+requires: {channels: [CLI]}
+defaults: {prompt_ttl: 1h, on_prompt_expired: broken}
+entry: broken
+nodes:
+  broken: {type: FAIL, reason: "'not available'"}

@@ -1,0 +1,49 @@
+# preview_stops@1 — a preview-world test root graph: its first message reads a field
+# the saved value lacks (its type has it, so V025 cannot see it), so the traversal FAILS when it is sent
+# itself, and the builder must say why. Started by its menu choice; no turn needs a model.
+graph:
+  id: preview_stops
+  version: 1
+  kind: ROOT
+  title: Preview stops test
+  description: Save an update without a status, then tell it
+  owner: simulator
+
+intents:
+  - id: PREVIEW_STOPS
+    description: Preview failure test intent
+    examples:
+      en: ["preview stops test"]
+
+entry: save
+
+defaults:
+  prompt_ttl: 24h
+  on_prompt_expired: done
+
+context:
+  update: {type: local.Update, source: COMPUTED}
+
+types:
+  Update:
+    fields:
+      status: {type: string}
+      note: {type: string}
+
+nodes:
+  save:
+    type: SET
+    set: {ctx.update: "{'note': 'no status yet'}"}
+    edges: {next: tell}
+
+  tell:
+    type: RESPOND
+    message: tell_update
+    edges: {next: done}
+
+  done: {type: COMPLETE, outcome: DONE}
+
+responses:
+  tell_update:
+    mode: TEMPLATE
+    text: {en: {default: "Update: {{ ctx.update.status }}"}}

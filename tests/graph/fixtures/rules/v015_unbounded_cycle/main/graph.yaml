@@ -1,0 +1,25 @@
+# Rule fixture: v015_unbounded_cycle
+graph: {id: main, version: 1, kind: ROOT, title: v015_unbounded_cycle}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  answer: {type: bool, source: CUSTOMER}
+entry: start
+nodes:
+  start:
+    type: SET
+    set: {ctx.answer: false}
+    edges: {next: route}
+  route:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.answer", to: done}
+        - {to: start}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}

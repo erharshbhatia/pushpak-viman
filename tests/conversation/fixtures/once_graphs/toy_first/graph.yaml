@@ -1,0 +1,25 @@
+# Test graph: the customer types a number of a set form. Test-only names.
+graph: {id: toy_first, version: 1, kind: ROOT, title: Toy first}
+intents:
+  - id: TOY_FIRST
+    description: Customer wants the first thing
+    examples: {en: ["the first thing"]}
+    buttons: [menu.toy_first]
+requires: {channels: [CLI]}
+context:
+  number: {type: string, source: CUSTOMER}
+entry: ask_number
+defaults: {prompt_ttl: 1h, on_prompt_expired: done}
+nodes:
+  ask_number:
+    type: COLLECT
+    prompt: ask_number
+    slot: {name: number, type: string, extract: pattern, pattern: '^\d{6}$'}
+    max_attempts: 2
+    save_as: ctx.number
+    edges: {next: shown, exhausted: done}
+  shown: {type: RESPOND, message: shown, edges: {next: done}}
+  done: {type: COMPLETE, outcome: SHOWN}
+responses:
+  ask_number: {mode: TEMPLATE, text: {en: {default: "Your number?"}}}
+  shown: {mode: TEMPLATE, text: {en: {default: "First thing shown."}}}

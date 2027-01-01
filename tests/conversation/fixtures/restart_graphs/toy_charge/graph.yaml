@@ -1,0 +1,33 @@
+# Test graph: accepts the confirmed reference (`acct`, test vocabulary) and
+# confirms a carried one keep-or-change before using it. Test-only names; no tenant concept.
+graph: {id: toy_charge, version: 1, kind: ROOT, title: Toy charge}
+intents:
+  - id: TOY_CHARGE
+    description: Customer wants to make a charge for a reference
+    examples: {en: ["make a charge"]}
+    buttons: [menu.toy_charge]
+requires: {channels: [CLI]}
+context:
+  acct: {type: string, source: CUSTOMER, pii: true}
+accepts:
+  acct: {}
+entry: ask_acct
+defaults: {prompt_ttl: 1h, on_prompt_expired: done}
+nodes:
+  ask_acct:
+    type: COLLECT
+    prompt: ask_acct
+    slot: {name: acct, type: string, pattern: "\\d{4}"}
+    max_attempts: 2
+    save_as: ctx.acct
+    when_known: {mode: confirm, confirm_prompt: keep_acct}
+    edges: {next: charged, exhausted: done}
+  charged:
+    type: RESPOND
+    message: charged
+    edges: {next: done}
+  done: {type: COMPLETE, outcome: CHARGED}
+responses:
+  ask_acct: {mode: TEMPLATE, text: {en: {default: "Which 4-digit reference is the charge for?"}}}
+  keep_acct: {mode: TEMPLATE, text: {en: {default: "Shall I charge the reference ending {{ ctx.acct | mask(2) }}?"}}}
+  charged: {mode: TEMPLATE, text: {en: {default: "Charged."}}}

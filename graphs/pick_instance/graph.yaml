@@ -1,0 +1,114 @@
+# pick_instance@1: settle which GPU instance the customer means. It asks only when the account
+# has several, or when the chat named one that is not among them: another instance is never
+# taken in its place without asking.
+graph:
+  id: pick_instance
+  version: 1
+  kind: SUBGRAPH
+  title: Pick an instance
+  description: Settle which of the account's GPU instances the request is about
+  owner: platform-support
+  connectors: [gpucloud]
+
+interface:
+  inputs:
+    account_id: {type: string}
+    wanted:     {type: string, required: false}   # the ID or name of an instance mentioned in the chat
+  outputs:
+    instance: {type: gpucloud.Instance}
+  outcomes: [PICKED, NO_INSTANCE, UNAVAILABLE]
+
+context:
+  instances: {type: list<gpucloud.Instance>, source: ENTERPRISE}
+  instance:  {type: gpucloud.Instance,       source: CUSTOMER}
+
+entry: list_instances
+
+nodes:
+  list_instances:
+    type: FETCH
+    calls:
+      instances: {tool: instances.list, input: {account_id: input.account_id}, save_as: ctx.instances}
+    deadline: 5s
+    edges: {next: route_by_count, error: tell_unavailable}
+
+  route_by_count:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "count(ctx.instances) == 0", to: tell_none}
+        - {when: "has(input.wanted) && ctx.instances.exists(i, i.instance_id == input.wanted || i.name == input.wanted)", to: take_wanted}
+        - {when: "has(input.wanted)", to: tell_not_in_account}
+        - {when: "count(ctx.instances) == 1", to: take_only}
+        - {to: ask_instance}
+
+  take_wanted:
+    type: SET
+    set: {ctx.instance: "first(ctx.instances.filter(i, i.instance_id == input.wanted || i.name == input.wanted))"}
+    edges: {next: picked}
+
+  take_only:
+    type: SET
+    set: {ctx.instance: "first(ctx.instances)"}
+    edges: {next: picked}
+
+  ask_instance:
+    type: CHOOSE
+    prompt: ask_instance
+    options: ctx.instances
+    option_id: "item.instance_id"
+    option_label: instance_label
+    option_description: instance_detail
+    save_as: ctx.instance
+    edges: {next: picked}
+
+  tell_not_in_account:
+    type: INFORM
+    message: not_in_account
+    edges: {next: ask_instance}
+
+  tell_none:
+    type: INFORM
+    message: no_instance
+    edges: {next: no_instance}
+
+  tell_unavailable:
+    type: INFORM
+    message: unavailable
+    edges: {next: unavailable}
+
+  picked:      {type: COMPLETE, outcome: PICKED, output: {instance: ctx.instance}}
+  no_instance: {type: COMPLETE, outcome: NO_INSTANCE}
+  unavailable: {type: COMPLETE, outcome: UNAVAILABLE}
+
+responses:
+  ask_instance:
+    mode: TEMPLATE
+    text:
+      en: {default: "Which instance is this about?"}
+      hi: {default: "यह किस इंस्टेंस के बारे में है?"}
+      bn: {default: "এটা কোন ইনস্ট্যান্সের বিষয়ে?"}
+  instance_label:
+    mode: TEMPLATE
+    text: {en: {default: "{{ item.name }}"}}
+  instance_detail:
+    mode: TEMPLATE
+    text: {en: {default: "{{ item.gpu_count }} × {{ item.gpu_type }}, {{ item.region }} ({{ item.instance_id }})"}}
+  not_in_account:
+    mode: TEMPLATE
+    text:
+      en: {default: "I can't find that instance in your account."}
+      hi: {default: "वह इंस्टेंस आपके अकाउंट में नहीं मिला।"}
+      bn: {default: "ওই ইনস্ট্যান্সটা আপনার অ্যাকাউন্টে পাওয়া গেল না।"}
+  no_instance:
+    mode: TEMPLATE
+    text:
+      en: {default: "This account has no GPU instances, so there is nothing to check."}
+      hi: {default: "इस अकाउंट में कोई GPU इंस्टेंस नहीं है, इसलिए जाँचने के लिए कुछ नहीं है।"}
+      bn: {default: "এই অ্যাকাউন্টে কোনো GPU ইনস্ট্যান্স নেই, তাই দেখার মতো কিছু নেই।"}
+  unavailable:
+    mode: TEMPLATE
+    text:
+      en: {default: "I can't see the account's instances at the moment."}
+      hi: {default: "इस समय अकाउंट के इंस्टेंस दिखाई नहीं दे रहे हैं।"}
+      bn: {default: "এই মুহূর্তে অ্যাকাউন্টের ইনস্ট্যান্সগুলো দেখা যাচ্ছে না।"}

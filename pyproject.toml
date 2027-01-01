@@ -1,0 +1,135 @@
+[project]
+name = "pushpak-viman"
+version = "0.1.0"
+description = "Pushpak Viman: a generic agentic chat orchestrator and workflow builder."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "engine",
+    "connectors-builtin",
+    "connectors-gpucloud",
+    "mock-gpucloud",
+    "simulator",
+]
+
+[dependency-groups]
+dev = [
+    "asgi-lifespan>=2.1",
+    "hypothesis>=6.100",
+    "import-linter>=2.1",
+    "mypy>=1.13",
+    "pre-commit>=4.0",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "respx>=0.21",
+    "ruff>=0.8",
+    "testcontainers[postgres]>=4.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = [
+    "engine",
+    "connectors/builtin",
+    "connectors/gpucloud",
+    "mocks/gpucloud_api",
+    "simulator",
+]
+
+[tool.uv.sources]
+engine = { workspace = true }
+connectors-builtin = { workspace = true }
+connectors-gpucloud = { workspace = true }
+mock-gpucloud = { workspace = true }
+simulator = { workspace = true }
+
+# --- ruff -------------------------------------------------------------------
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = [
+    "engine/src",
+    "connectors/builtin/src",
+    "connectors/gpucloud/src",
+    "mocks/gpucloud_api/src",
+    "simulator/src",
+    ".",
+]
+# Design docs contain illustrative Python; they are not code under lint.
+extend-exclude = ["*.md", "docs", "implementation", ".claude"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "N", "SIM", "RUF", "ASYNC", "PT", "TID", "C4", "PIE", "RET"]
+# N818: exception names follow repository-pattern.md (ConcurrencyConflict, LeaseLost, NotFound).
+ignore = ["N818"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+# Time and IDs are injected (Clock, IdGenerator); settings are the only env reader.
+"datetime.datetime.now".msg = "Inject engine.domain.clock.Clock instead of reading the wall clock."
+"datetime.datetime.utcnow".msg = "Inject engine.domain.clock.Clock instead of reading the wall clock."
+"datetime.datetime.today".msg = "Inject engine.domain.clock.Clock instead of reading the wall clock."
+"datetime.date.today".msg = "Inject engine.domain.clock.Clock instead of reading the wall clock."
+"time.time".msg = "Inject engine.domain.clock.Clock instead of reading the wall clock."
+"time.time_ns".msg = "Inject engine.domain.clock.Clock instead of reading the wall clock."
+"uuid.uuid1".msg = "Inject engine.domain.ids.IdGenerator (UUIDv7) instead."
+"uuid.uuid4".msg = "Inject engine.domain.ids.IdGenerator (UUIDv7) instead."
+"os.environ".msg = "Only engine/settings.py reads the environment (pydantic-settings)."
+"os.getenv".msg = "Only engine/settings.py reads the environment (pydantic-settings)."
+
+[tool.ruff.lint.per-file-ignores]
+# The one place allowed to read the wall clock (SystemClock).
+"engine/src/engine/domain/clock.py" = ["TID251"]
+# Tests and repo scripts are not engine code; they may read env (e.g. GOOGLE_API_KEY guard).
+"tests/**" = ["TID251", "E501"]
+"scripts/**" = ["TID251"]
+"builder-ui/scripts/**" = ["TID251"]
+
+# --- mypy -------------------------------------------------------------------
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+warn_unreachable = true
+files = [
+    "engine/src",
+    "connectors/builtin/src",
+    "connectors/gpucloud/src",
+    "mocks/gpucloud_api/src",
+    "simulator/src",
+    "tests",
+    "scripts",
+]
+mypy_path = [
+    "engine/src",
+    "connectors/builtin/src",
+    "connectors/gpucloud/src",
+    "mocks/gpucloud_api/src",
+    "simulator/src",
+    ".",
+]
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = ["testcontainers.*", "aiokafka", "aiokafka.*"]
+ignore_missing_imports = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+# --- pytest -----------------------------------------------------------------
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["--strict-markers", "--strict-config", "-ra"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "model: reaches the real Gemini API; needs GOOGLE_API_KEY. Run with `make test-model`.",
+]
+filterwarnings = ["error"]

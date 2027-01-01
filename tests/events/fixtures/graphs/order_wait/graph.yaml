@@ -1,0 +1,35 @@
+# Event tests: an event wait keyed by an order reference, with a hint source.
+graph: {id: order_wait, version: 1, kind: ROOT, title: Wait for an order callback}
+intents:
+  - {id: order_wait, description: Wait for an order callback, examples: {en: ["wait for order"]}}
+params:
+  callback_wait: 1h
+context:
+  callback: {type: "map<string, string>", source: ENTERPRISE}
+entry: await_callback
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+nodes:
+  await_callback:
+    type: WAIT_EVENT
+    description: waiting for the order confirmation
+    source: order_callback
+    key: "'ref-1'"
+    timeout: params.callback_wait
+    hints: [order_hint]
+    save_as: ctx.callback
+    edges:
+      next: got_callback
+      timeout: timed_out
+      hint.order_hint: saw_hint
+  saw_hint: {type: INFORM, message: hint_seen, edges: {next: await_callback}}
+  got_callback: {type: RESPOND, message: got, edges: {next: done}}
+  timed_out: {type: RESPOND, message: timeout_msg, edges: {next: gave_up}}
+  done: {type: COMPLETE, outcome: RECEIVED}
+  gave_up: {type: COMPLETE, outcome: TIMED_OUT}
+  expired: {type: RESPOND, message: expired, edges: {next: closed}}
+  closed: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  expired: {mode: TEMPLATE, text: {en: {default: "Expired."}}}
+  hint_seen: {mode: TEMPLATE, text: {en: {default: "An early notice arrived; still confirming."}}}
+  got: {mode: TEMPLATE, text: {en: {default: "Order {{ ctx.callback.status }}."}}}
+  timeout_msg: {mode: TEMPLATE, text: {en: {default: "No confirmation arrived in time."}}}

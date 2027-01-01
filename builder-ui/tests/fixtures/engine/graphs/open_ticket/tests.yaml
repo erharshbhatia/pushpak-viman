@@ -1,0 +1,42 @@
+# Tests of open_ticket@1. A handmade UI fixture, run by the browser suite; a message with a `model` reading needs no Gemini.
+# Run through diagnose_gpu_issue.
+scenarios:
+  - id: O1
+    title: A ticket the customer already has is reused
+    fixture: hardware_fault
+    contact: {channel: CLI, mobile: "5550100003"}
+    script:
+      - user: {text: "GPU errors on gpu-meg-01", model: {act: NEW_INTENT, intent: GPU_PROBLEM}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_busy}
+      - user: {button: "yes"}
+      - expect: {cursor: open_ticket/ask_existing}
+      - user: {button: "yes"}
+      - expect: {cursor: open_ticket/ask_number}
+      - user: {text: "TCK-000001", model: {act: ANSWER}}
+      - expect: {status: COMPLETED, says: ["won't open a second one"]}
+    assert:
+      visited: [open_ticket/ask_existing, open_ticket/ask_number, open_ticket/load_existing, open_ticket/still_open, open_ticket/tell_reused, open_ticket/reused]
+      tool_calls: {tickets.create: 0, tickets.get: 1}
+      created: {tickets: 0}
+
+  - id: O2
+    title: No means no ticket
+    fixture: hardware_fault
+    contact: {channel: CLI, mobile: "5550100003"}
+    script:
+      - user: {text: "GPU errors on gpu-meg-01", model: {act: NEW_INTENT, intent: GPU_PROBLEM}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_busy}
+      - user: {button: "yes"}
+      - expect: {cursor: open_ticket/ask_existing}
+      - user: {button: "no"}
+      - expect: {cursor: open_ticket/confirm_open}
+      - user: {button: "no"}
+      - expect: {status: COMPLETED, says: ["no ticket"]}
+    assert:
+      visited: [open_ticket/write_details, open_ticket/confirm_open, open_ticket/tell_declined]
+      tool_calls: {tickets.create: 0}
+      created: {tickets: 0}

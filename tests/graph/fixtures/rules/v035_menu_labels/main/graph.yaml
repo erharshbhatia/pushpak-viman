@@ -1,0 +1,21 @@
+# Rule fixture: v035_menu_labels (warnings: a menu label longer than WhatsApp's 20-character
+# button title, a blank one; a label that fits is not reported, and a language name typed as a
+# label key is V034's; the graph stays valid).
+graph: {id: main, version: 1, kind: ROOT, title: v035_menu_labels}
+intents:
+  - id: REPORT_FAULT
+    description: Customer reports a broken instance
+    examples: {en: ["my instance is broken"]}
+    buttons: [menu.report_gpu_fault_or_slow_job]
+    menu_label:
+      en: "Report a GPU Fault or Slow Job"
+      hi: "इंस्टेंस बंद है"
+      bn: "  "
+      Hindi: "Instance band"
+defaults: {prompt_ttl: 24h, on_prompt_expired: done}
+entry: tell
+nodes:
+  tell: {type: INFORM, message: noted, edges: {next: done}}
+  done: {type: COMPLETE, outcome: DONE}
+responses:
+  noted: {mode: TEMPLATE, text: {en: {default: "Noted."}}}

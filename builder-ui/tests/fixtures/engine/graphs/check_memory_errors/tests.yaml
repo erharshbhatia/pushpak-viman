@@ -1,0 +1,19 @@
+# Tests of check_memory_errors@1. A handmade UI fixture, run by the browser suite; a message with a `model` reading needs no Gemini.
+# Run through diagnose_gpu_issue.
+scenarios:
+  - id: C1
+    title: Driver errors are explained from an article
+    fixture: hardware_fault
+    contact: {channel: CLI, mobile: "5550100003"}
+    script:
+      - user: {text: "CUDA errors on gpu-meg-01", model: {act: NEW_INTENT, intent: GPU_PROBLEM}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_busy}
+      - user: {button: "yes"}
+      - expect: {cursor: check_memory_errors/resolution_check/ask_solved}
+      - user: {button: "yes"}
+      - expect: {status: COMPLETED}
+    assert:
+      visited: [check_memory_errors/note_errors, check_memory_errors/judge, check_memory_errors/find_article, check_memory_errors/explain_driver, check_memory_errors/fixed]
+      tool_calls: {knowledge.search: 2}

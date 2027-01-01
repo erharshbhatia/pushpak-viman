@@ -1,0 +1,125 @@
+# check_memory_errors@1: driver and memory errors on a GPU. A handmade UI fixture.
+graph:
+  id: check_memory_errors
+  version: 1
+  kind: SUBGRAPH
+  title: Check GPU memory errors
+  description: Tell a failing GPU from a job that runs out of memory
+  owner: gpu-support
+  connectors: [gpucloud]
+
+interface:
+  inputs:
+    target: {type: gpucloud.Instance}
+    health: {type: gpucloud.InstanceHealth}
+  outputs:
+    problem:  {type: string}
+    answers:  {type: string}
+    findings: {type: string}
+  outcomes: [FIXED, NEEDS_TICKET, UNCLEAR, NOT_MEMORY]
+
+types:
+  Verdict:
+    fields:
+      kind:  {type: "enum[FAULTY_GPU, DRIVER_ONLY, NO_ERRORS]"}
+      basis: {type: string}
+
+context:
+  health:   {type: gpucloud.InstanceHealth,         source: ENTERPRISE}
+  verdict:  {type: local.Verdict,                   source: COMPUTED}
+  articles: {type: list<gpucloud.KnowledgeArticle>, source: ENTERPRISE}
+  findings: {type: string,                          source: COMPUTED}
+  tried:    {type: list<string>,                    source: COMPUTED}
+
+entry: note_errors
+
+nodes:
+  note_errors:
+    type: SET
+    set:
+      ctx.health: input.health
+      ctx.tried: "[]"
+      ctx.findings: "'uncorrected memory errors: ' + string(input.health.ecc_uncorrected_total) + '; driver errors: ' + string(input.health.xid_error_count)"
+    edges: {next: judge}
+
+  judge:
+    type: DECIDE
+    policy: verdict
+    save_as: ctx.verdict
+    edges: {next: route_verdict, unknown: unclear}
+
+  route_verdict:
+    type: BRANCH
+    switch: ctx.verdict.kind
+    edges: {FAULTY_GPU: tell_faulty, DRIVER_ONLY: find_article, NO_ERRORS: not_memory, default: unclear}
+
+  tell_faulty:
+    type: RESPOND
+    message: faulty
+    edges: {next: needs_ticket}
+
+  find_article:
+    type: FETCH
+    calls:
+      articles: {tool: knowledge.search, input: {query: "'Xid ' + string(ctx.health.xid_errors[0].code)", limit: 1}, save_as: ctx.articles}
+    edges: {next: explain_driver, error: unclear}
+
+  explain_driver:
+    type: RESPOND
+    message: driver
+    edges: {next: solved}
+
+  solved:
+    type: SUBGRAPH
+    graph: resolution_check@1
+    input: {topic: "'DRIVER_ERROR'", tried: ctx.tried, checks: "[]"}
+    save_as: ctx
+    edges: {SOLVED: fixed, TRY_NEXT: needs_ticket, OUT_OF_CHECKS: needs_ticket}
+
+  fixed:
+    type: COMPLETE
+    outcome: FIXED
+    output: {findings: ctx.findings, answers: "'the article helped'"}
+
+  needs_ticket:
+    type: COMPLETE
+    outcome: NEEDS_TICKET
+    output: {problem: "'MEMORY_FAULT'", findings: "ctx.findings + '; ' + ctx.verdict.basis", answers: "'none'"}
+
+  unclear:
+    type: COMPLETE
+    outcome: UNCLEAR
+    output: {findings: ctx.findings, answers: "'none'"}
+
+  not_memory:
+    type: COMPLETE
+    outcome: NOT_MEMORY
+
+policies:
+  verdict:
+    output:
+      kind:  {type: "enum[FAULTY_GPU, DRIVER_ONLY, NO_ERRORS]"}
+      basis: {type: string}
+    rules:
+      - id: M1_UNCORRECTED
+        when: "ctx.health.ecc_uncorrected_total > 0"
+        then: {kind: "'FAULTY_GPU'", basis: "'memory errors the GPU could not correct'"}
+      - id: M2_DRIVER
+        when: "ctx.health.xid_error_count > 0"
+        then: {kind: "'DRIVER_ONLY'", basis: "'driver errors without memory damage'"}
+      - id: M3_NONE
+        when: "true"
+        then: {kind: "'NO_ERRORS'", basis: "'no errors recorded'"}
+    on_unknown: {kind: "'DRIVER_ONLY'", basis: "'error counters missing'"}
+
+responses:
+  faulty:
+    mode: TEMPLATE
+    text: {en: {default: "One GPU of {{ input.target.name }} has {{ ctx.health.ecc_uncorrected_total }} memory errors it could not correct. That is a hardware fault; it needs a replacement, not a setting."}}
+  driver:
+    mode: LLM_PHRASED
+    instructions: >
+      In two or three short sentences, explain the driver error with the help article and name the
+      first step the article recommends. Use only the evidence; never promise that it helps.
+    evidence: [ctx.health.xid_errors, ctx.articles, ctx.verdict]
+    fallback: {en: {default: "The driver reported error {{ ctx.health.xid_errors[0].code }}: {{ ctx.health.xid_errors[0].meaning }}. {{ ctx.articles[0].title }}: {{ ctx.articles[0].url }}"}}

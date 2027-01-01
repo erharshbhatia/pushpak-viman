@@ -1,0 +1,62 @@
+# Eval fixture: the customer gives a number of hours themselves. Its intent
+# shares words ("GPU hours") with `ev_usage_high`, a complaint about high usage; a complaint
+# must never start this graph, which records the value it is given.
+graph:
+  id: ev_hours_give
+  version: 1
+  kind: ROOT
+  title: Report GPU hours
+
+intents:
+  - id: EV_HOURS_GIVE
+    description: The customer wants to tell us how many GPU hours they used, themselves
+    examples:
+      en:
+        - "I want to report my GPU hours"
+        - "How do I send my own GPU hours?"
+        - "Let me give you this month's GPU hours"
+        - "Can I enter the GPU hours myself"
+        - "I'd like to submit my GPU hours count"
+    buttons: [menu.ev_hours_give]
+
+requires:
+  channels: [CLI]
+
+context:
+  hours: {type: string, source: CUSTOMER}
+
+entry: ask_hours
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done
+
+nodes:
+  ask_hours:
+    type: COLLECT
+    prompt: ask_hours
+    slot:
+      name: hours
+      type: string
+      extract: auto
+      pattern: "\\d{1,6}"
+    max_attempts: 3
+    save_as: ctx.hours
+    edges: {next: noted, exhausted: done}
+
+  noted:
+    type: INFORM
+    message: noted
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: TOLD
+
+responses:
+  ask_hours:
+    mode: TEMPLATE
+    text: {en: {default: "How many GPU hours did you use?"}}
+  noted:
+    mode: TEMPLATE
+    text: {en: {default: "Thanks, I have noted {{ ctx.hours }}."}}

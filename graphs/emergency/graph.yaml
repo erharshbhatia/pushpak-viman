@@ -1,0 +1,184 @@
+# emergency@1: danger to people in a data centre. The safety screen starts it from anywhere, and
+# other requests stay paused.
+#
+# Order matters: safety advice first, before any question or lookup. The location question is
+# optional and short, a failed lookup or ticket never holds up the handoff, and the emergency
+# desk gets the case either way. The advice is demo wording: have a safety officer approve yours.
+graph:
+  id: emergency
+  version: 1
+  kind: ROOT
+  title: Data-centre emergency
+  description: Safety advice, an urgent ticket when possible, and the emergency desk at once
+  owner: site-safety
+  connectors: [gpucloud]
+
+intents:
+  - id: DATA_CENTRE_EMERGENCY
+    description: Fire, smoke, sparks, an electric shock, a gas or coolant leak, or an injured person at a data centre
+    examples:
+      en:
+        - "There is smoke coming out of a rack"
+        - "A server is on fire"
+        - "I can smell burning plastic near the power units"
+        - "Someone got an electric shock in the server room"
+        - "There are sparks from the power strip"
+        - "A technician is unconscious in aisle 4"
+        - "The fire alarm is ringing in the hall"
+        - "Coolant is leaking onto the power cables"
+        - "A battery in the UPS room is swelling"
+        - "Someone is hurt in the data centre"
+      hi:
+        - "रैक से धुआँ निकल रहा है"
+        - "सर्वर रूम में आग लग गई है"
+        - "किसी को करंट लग गया है"
+        - "जलने की बदबू आ रही है"
+        - "server room mein aag lag gayi"
+        - "rack se dhuan nikal raha hai"
+        - "data centre mein koi behosh ho gaya hai"
+      bn:
+        - "র‍্যাক থেকে ধোঁয়া বেরোচ্ছে"
+        - "সার্ভার রুমে আগুন লেগেছে"
+        - "একজনের কারেন্ট লেগেছে"
+        - "পোড়া গন্ধ আসছে"
+        - "server room e agun legeche"
+        - "rack theke dhoa beroche"
+        - "ekjon oggan hoye geche"
+    buttons: [menu.emergency]
+    menu_label: {en: Emergency, hi: आपातकाल, bn: জরুরি অবস্থা}
+    about: the emergency
+
+requires:
+  channels: [WEB, WHATSAPP, CLI]
+
+params:
+  location_wait: 1m
+  desk_reply_within: 5m
+
+context:
+  report:   {type: string,           source: CUSTOMER}
+  location: {type: string,           source: CUSTOMER, describe: "where in which data centre the danger is"}
+  account:  {type: gpucloud.Account, source: ENTERPRISE}
+  ticket:   {type: gpucloud.Ticket,  source: ENTERPRISE}
+
+entry: keep_report
+
+defaults:
+  prompt_ttl: 10m
+  on_prompt_expired: tell_expired   # not reached: the one question has its own timeout edge
+
+nodes:
+  keep_report:
+    type: SET
+    set: {ctx.report: "has(turn.text) && size(turn.text) > 0 ? turn.text : 'started from the emergency button'"}
+    edges: {next: give_safety_advice}
+
+  give_safety_advice:
+    type: INFORM
+    message: safety_advice
+    edges: {next: ask_location}
+
+  ask_location:
+    type: COLLECT
+    prompt: ask_location
+    prompt_ttl: params.location_wait
+    slot: {name: location, type: string, extract: none, validate: "size(value) > 0 && size(value) <= 500"}
+    accept: [text]
+    max_attempts: 1
+    save_as: ctx.location
+    edges: {next: find_account, exhausted: no_location, timeout: no_location}
+
+  no_location:
+    type: SET
+    set: {ctx.location: "'not given'"}
+    edges: {next: find_account}
+
+  find_account:
+    type: FETCH
+    calls:
+      account: {tool: accounts.find, input: {identifier: conversation.contact.mobile}, save_as: ctx.account}
+    deadline: 3s
+    edges: {next: open_ticket, business_error.NOT_FOUND: call_desk, error: call_desk}
+
+  open_ticket:
+    type: ACT
+    tool: tickets.create
+    input:
+      account_id: ctx.account.account_id
+      category: "'SAFETY'"
+      priority: "'URGENT'"
+      subject: "'Emergency at a data centre'"
+      details: "'Reported: ' + ctx.report + '. Location: ' + ctx.location"
+    idempotency_key: "traversal.id + ':emergency-ticket'"
+    save_as: ctx.ticket
+    edges: {confirmed: call_desk_with_ticket, failed: call_desk, unknown: call_desk}
+
+  call_desk_with_ticket:
+    type: HANDOFF
+    queue: emergency
+    reason_codes: "['EMERGENCY']"
+    summary: summary_with_ticket
+    customer_message: calling_desk_with_ticket
+    sla: params.desk_reply_within
+    edges: {release: handled, sla_breach: tell_call_yourself}
+
+  call_desk:
+    type: HANDOFF
+    queue: emergency
+    reason_codes: "['EMERGENCY', 'NO_TICKET']"
+    summary: summary
+    customer_message: calling_desk
+    sla: params.desk_reply_within
+    edges: {release: handled, sla_breach: tell_call_yourself}
+
+  tell_call_yourself:
+    type: RESPOND
+    message: call_yourself
+    edges: {next: no_reply}
+
+  tell_expired:
+    type: RESPOND
+    message: call_yourself
+    edges: {next: expired}
+
+  handled:  {type: COMPLETE, outcome: HANDLED}
+  no_reply: {type: COMPLETE, outcome: DESK_DID_NOT_REPLY}
+  expired:  {type: COMPLETE, outcome: EXPIRED}
+
+responses:
+  safety_advice:
+    mode: TEMPLATE
+    text:
+      en: {default: "Please get everyone away from the area now. Don't touch the equipment or anyone who is still in contact with electricity, and don't use water on it. If there is a fire or someone is hurt, set off the nearest alarm and call 112."}
+      hi: {default: "कृपया सभी को तुरंत वहाँ से दूर ले जाएँ। उपकरण को न छुएँ, और जो व्यक्ति बिजली के संपर्क में हो उसे भी न छुएँ। पानी न डालें। आग लगी हो या कोई घायल हो, तो सबसे पास का अलार्म बजाएँ और 112 पर कॉल करें।"}
+      bn: {default: "সবাইকে এখনই ওখান থেকে সরিয়ে নিন। যন্ত্রপাতি ছোঁবেন না, আর কেউ বিদ্যুতের সংস্পর্শে থাকলে তাঁকেও ছোঁবেন না। জল দেবেন না। আগুন লাগলে বা কেউ আহত হলে কাছের অ্যালার্ম বাজান আর 112 নম্বরে ফোন করুন।"}
+  ask_location:
+    mode: TEMPLATE
+    text:
+      en: {default: "If you can do it safely, tell me where this is: which data centre, and which hall or rack. I'm alerting the emergency desk either way."}
+      hi: {default: "सुरक्षित हो तो बताएँ कि यह कहाँ है: कौन सा डेटा सेंटर, कौन सा हॉल या रैक। आपातकालीन डेस्क को हर हाल में सूचना दी जाएगी।"}
+      bn: {default: "নিরাপদ হলে বলুন এটা কোথায়: কোন ডেটা সেন্টার, কোন হল বা র‍্যাক। জরুরি ডেস্ককে সব অবস্থাতেই জানানো হবে।"}
+  calling_desk_with_ticket:
+    mode: TEMPLATE
+    text:
+      en: {default: "The emergency desk has this now (ticket {{ ctx.ticket.ticket_id }}) and will reply here. Please stay at a safe distance."}
+      hi: {default: "आपातकालीन डेस्क को सूचना दे दी गई है (टिकट {{ ctx.ticket.ticket_id }}) और जवाब यहीं आएगा। कृपया सुरक्षित दूरी पर रहें।"}
+      bn: {default: "জরুরি ডেস্ককে জানানো হয়েছে (টিকিট {{ ctx.ticket.ticket_id }}), উত্তর এখানেই আসবে। দয়া করে নিরাপদ দূরত্বে থাকুন।"}
+  calling_desk:
+    mode: TEMPLATE
+    text:
+      en: {default: "The emergency desk has this now and will reply here. Please stay at a safe distance."}
+      hi: {default: "आपातकालीन डेस्क को सूचना दे दी गई है और जवाब यहीं आएगा। कृपया सुरक्षित दूरी पर रहें।"}
+      bn: {default: "জরুরি ডেস্ককে জানানো হয়েছে, উত্তর এখানেই আসবে। দয়া করে নিরাপদ দূরত্বে থাকুন।"}
+  call_yourself:
+    mode: TEMPLATE
+    text:
+      en: {default: "The desk hasn't replied yet. If anyone is still in danger, call 112 now. Your report stays with the desk."}
+      hi: {default: "डेस्क से अभी जवाब नहीं आया है। अगर कोई अब भी ख़तरे में है, तो अभी 112 पर कॉल करें। आपकी सूचना डेस्क के पास है।"}
+      bn: {default: "ডেস্ক এখনও উত্তর দেয়নি। কেউ এখনও বিপদে থাকলে এখনই 112 নম্বরে ফোন করুন। আপনার খবর ডেস্কের কাছে আছে।"}
+  summary_with_ticket:
+    mode: TEMPLATE
+    text: {en: {default: "EMERGENCY. Reported: {{ ctx.report }}. Location: {{ ctx.location }}. Ticket {{ ctx.ticket.ticket_id }}, {{ ctx.account.company }}."}}
+  summary:
+    mode: TEMPLATE
+    text: {en: {default: "EMERGENCY. Reported: {{ ctx.report }}. Location: {{ ctx.location }}. No ticket: the account was not found or the ticket could not be opened. Contact: {{ conversation.contact.mobile | default('unknown') }}."}}

@@ -1,0 +1,96 @@
+# identify_account@1: find the customer's Akasha Compute account (a fictional company).
+#
+# Who the customer is comes only from the address the channel verified (the phone they write
+# from). An account they name selects among the accounts that address opens; when it opens none,
+# or not the one they named, a person takes over. Nothing typed ever opens an account, and the
+# API refuses it as well: the connector sends the verified address with every call.
+graph:
+  id: identify_account
+  version: 1
+  kind: SUBGRAPH
+  title: Find the account
+  description: Find the customer's account from the address they write from
+  owner: customer-support
+  connectors: [gpucloud]
+
+interface:
+  inputs:
+    named_account: {type: string, required: false}   # what the customer said, never proof
+  outputs:
+    account: {type: gpucloud.Account}
+  outcomes: [IDENTIFIED, NOT_IDENTIFIED]
+
+context:
+  account: {type: gpucloud.Account, source: ENTERPRISE}
+  linked:  {type: bool,             source: COMPUTED}
+
+entry: route_by_named
+
+nodes:
+  route_by_named:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "has(input.named_account)", to: find_named}
+        - {to: find_by_contact}
+
+  find_named:
+    type: FETCH
+    calls:
+      account: {tool: accounts.find, input: {identifier: input.named_account}, save_as: ctx.account}
+    deadline: 5s
+    edges: {next: remember, business_error.NOT_FOUND: tell_not_theirs, error: tell_unavailable}
+
+  find_by_contact:
+    type: FETCH
+    calls:
+      account: {tool: accounts.find, input: {identifier: conversation.contact.mobile}, save_as: ctx.account}
+    deadline: 5s
+    edges: {next: remember, business_error.NOT_FOUND: tell_not_found, error: tell_unavailable}
+
+  # The team sees whose chat it is. Not being able to save that never stops the request at hand.
+  remember:
+    type: ACT
+    tool: engine.contact.link_customer
+    input: {contact: conversation.contact.id, customer_ref: "'gpuaccount:' + ctx.account.account_id"}
+    idempotency_key: "conversation.contact.id + ':' + ctx.account.account_id"
+    save_as: ctx.linked
+    edges: {confirmed: identified, failed: identified, unknown: identified}
+
+  tell_not_theirs:
+    type: INFORM
+    message: not_theirs
+    edges: {next: not_identified}
+
+  tell_not_found:
+    type: INFORM
+    message: not_found
+    edges: {next: not_identified}
+
+  tell_unavailable:
+    type: INFORM
+    message: unavailable
+    edges: {next: not_identified}
+
+  identified:     {type: COMPLETE, outcome: IDENTIFIED, output: {account: ctx.account}}
+  not_identified: {type: COMPLETE, outcome: NOT_IDENTIFIED}
+
+responses:
+  not_theirs:
+    mode: TEMPLATE
+    text:
+      en: {default: "I can't open that account from the number you are writing from."}
+      hi: {default: "आप जिस नंबर से लिख रहे हैं, उससे वह अकाउंट नहीं खोला जा सकता।"}
+      bn: {default: "আপনি যে নম্বর থেকে লিখছেন, সেটা দিয়ে ওই অ্যাকাউন্ট খোলা যাবে না।"}
+  not_found:
+    mode: TEMPLATE
+    text:
+      en: {default: "I couldn't find an account for the number you are writing from."}
+      hi: {default: "आप जिस नंबर से लिख रहे हैं, उससे जुड़ा कोई अकाउंट नहीं मिला।"}
+      bn: {default: "আপনি যে নম্বর থেকে লিখছেন, সেটার সঙ্গে যুক্ত কোনো অ্যাকাউন্ট পাওয়া গেল না।"}
+  unavailable:
+    mode: TEMPLATE
+    text:
+      en: {default: "I can't look up accounts at the moment."}
+      hi: {default: "इस समय अकाउंट की जानकारी नहीं मिल पा रही है।"}
+      bn: {default: "এই মুহূর্তে অ্যাকাউন্টের তথ্য দেখা যাচ্ছে না।"}

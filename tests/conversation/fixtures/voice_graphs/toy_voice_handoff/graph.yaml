@@ -1,0 +1,55 @@
+# Voice test graph: the pinned graph a phone caller who asks for a person is sent to. The engine
+# fills `voice_handoff_*`; a known route transfers at once, otherwise the caller picks a team.
+graph: {id: toy_voice_handoff, version: 1, kind: ROOT, title: Toy voice handoff}
+intents:
+  - id: VOICE_AGENT_ROUTING
+    description: A phone caller asks to speak to a person
+    examples: {en: ["put me through to someone"]}
+requires: {channels: [VOICE]}
+defaults: {prompt_ttl: 1m, on_prompt_expired: expired}
+context:
+  voice_handoff_call_id: {type: string, source: COMPUTED, describe: "the call that asked for a person"}
+  voice_handoff_route: {type: "enum[FINANCE, PLATFORM]", source: COMPUTED}
+  team: {type: "enum[FINANCE, PLATFORM]", source: CUSTOMER}
+entry: route
+nodes:
+  route:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "has(ctx.voice_handoff_route) && ctx.voice_handoff_route == 'FINANCE'", to: finance}
+        - {when: "has(ctx.voice_handoff_route) && ctx.voice_handoff_route == 'PLATFORM'", to: platform}
+        - {to: pick_team}
+  pick_team:
+    type: CHOOSE
+    prompt: pick_team
+    choices: [FINANCE, PLATFORM]
+    choice_labels: team_label
+    save_as: ctx.team
+    edges: {choice.FINANCE: finance, choice.PLATFORM: platform, timeout: expired}
+  finance:
+    type: HANDOFF
+    queue: finance
+    reason_codes: "['CUSTOMER_REQUEST']"
+    summary: asked
+    customer_message: to_finance
+    voice_transfer_to: FINANCE
+    edges: {release: transferred, sla_breach: transferred}
+  platform:
+    type: HANDOFF
+    queue: platform
+    reason_codes: "['CUSTOMER_REQUEST']"
+    summary: asked
+    customer_message: to_platform
+    voice_transfer_to: PLATFORM
+    edges: {release: transferred, sla_breach: transferred}
+  transferred: {type: COMPLETE, outcome: HANDOFF_REQUESTED, chat_status: ESCALATED}
+  expired: {type: COMPLETE, outcome: EXPIRED, chat_status: NONE}
+responses:
+  pick_team: {mode: TEMPLATE, text: {en: {default: "Which team do you need?"}}}
+  team_label:
+    mode: TEMPLATE
+    text: {en: {default: "{{ {'FINANCE': 'Invoices and credits', 'PLATFORM': 'GPU instances'}[item] }}"}}
+  asked: {mode: TEMPLATE, text: {en: {default: "The caller asked for a person."}}}
+  to_finance: {mode: TEMPLATE, text: {en: {default: "Putting you through to the finance team."}}}
+  to_platform: {mode: TEMPLATE, text: {en: {default: "Putting you through to the platform team."}}}

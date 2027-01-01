@@ -1,0 +1,46 @@
+id: overheating
+summary: An H100 instance that is too hot and throttling
+description: >-
+  Every GPU is above its safe temperature and lowers its clocks. The cause is cooling, so a restart does not help.
+covers:
+  intents: [DIAGNOSE_GPU_ISSUE]
+  tools:
+    - accounts.find
+    - instances.list
+    - instances.get_health
+    - instances.list_events
+    - knowledge.search
+    - tickets.create
+customers:
+  - account:
+      account_id: AK-1002
+      company: Sundar Robotics
+      contact_name: Vikram Rao
+      email: vikram.rao@example.com
+      phone: "5550100002"
+      plan: ENTERPRISE
+    instances:
+      - instance_id: gpu-sun-01
+        name: robot-policy
+        gpu_type: H100
+        region: mumbai-1
+        status: DEGRADED
+        gpus:
+          - {index: 0, utilisation_pct: 97, memory_used_pct: 88, temperature_c: 93, thermal_throttling: true, ecc_corrected: 4, ecc_uncorrected: 0}
+          - {index: 1, utilisation_pct: 96, memory_used_pct: 88, temperature_c: 92, thermal_throttling: true, ecc_corrected: 1, ecc_uncorrected: 0}
+          - {index: 2, utilisation_pct: 98, memory_used_pct: 87, temperature_c: 94, thermal_throttling: true, ecc_corrected: 3, ecc_uncorrected: 0}
+          - {index: 3, utilisation_pct: 97, memory_used_pct: 86, temperature_c: 91, thermal_throttling: true, ecc_corrected: 0, ecc_uncorrected: 0}
+        events:
+          - {severity: WARNING, kind: TEMPERATURE_HIGH, message: "GPU temperature rose above 87 °C.", minutes_ago: 95}
+          - {severity: CRITICAL, kind: THERMAL_THROTTLE, message: "All GPUs lowered their clocks because of heat.", minutes_ago: 80}
+    usage:
+      CURRENT_MONTH:
+        idle_gpu_hours: "30.0"
+        lines:
+          - {gpu_type: H100, gpu_hours: "1220.0", hourly_rate: "250.00"}
+      LAST_MONTH:
+        idle_gpu_hours: "44.0"
+        lines:
+          - {gpu_type: H100, gpu_hours: "2050.0", hourly_rate: "250.00"}
+    quotas:
+      - {quota_id: h100-mumbai-1, gpu_type: H100, region: mumbai-1, limit: 8, in_use: 4}

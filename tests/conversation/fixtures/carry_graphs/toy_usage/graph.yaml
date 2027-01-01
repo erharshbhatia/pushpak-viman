@@ -1,0 +1,41 @@
+# Start-input test graph: accepts a reference and confirms a carried one (keep or
+# change) before going on. Test-only names; no tenant concept.
+graph: {id: toy_usage, version: 1, kind: ROOT, title: Toy usage}
+intents:
+  - id: TOY_USAGE
+    description: Customer wants the usage of a reference
+    examples: {en: ["show the usage"]}
+    buttons: [menu.toy_usage]
+requires: {channels: [CLI]}
+context:
+  acct: {type: string, source: CUSTOMER}
+  range: {type: "enum[SHORT, LONG]", source: CUSTOMER}
+accepts:
+  acct: {}
+entry: ask_acct
+defaults: {prompt_ttl: 1h, on_prompt_expired: done}
+nodes:
+  ask_acct:
+    type: COLLECT
+    prompt: ask_acct
+    slot: {name: acct, type: string, pattern: "\\d{4}"}
+    max_attempts: 2
+    save_as: ctx.acct
+    when_known: {mode: confirm, confirm_prompt: keep_acct}
+    edges: {next: pick_range, exhausted: done}
+  pick_range:
+    type: CHOOSE
+    prompt: pick_range
+    choices: [SHORT, LONG]
+    save_as: ctx.range
+    edges: {next: shown}
+  shown:
+    type: RESPOND
+    message: shown
+    edges: {next: done}
+  done: {type: COMPLETE, outcome: SHOWN}
+responses:
+  ask_acct: {mode: TEMPLATE, text: {en: {default: "Which 4-digit reference?"}}}
+  keep_acct: {mode: TEMPLATE, text: {en: {default: "Use reference {{ ctx.acct }}?"}}}
+  pick_range: {mode: TEMPLATE, text: {en: {default: "Which range?"}}}
+  shown: {mode: TEMPLATE, text: {en: {default: "Usage for {{ ctx.acct }}."}}}

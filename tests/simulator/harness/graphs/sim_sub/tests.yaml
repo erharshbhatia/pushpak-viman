@@ -1,0 +1,8 @@
+scenarios:
+  - id: T1
+    title: The caller's name is greeted; yes finishes
+    input: {name: Ana}
+    script:
+      - expect: {cursor: sim_sub/ask, says: ["Hello Ana"]}
+      - user: {button: "yes"}
+    assert: {outcome: DONE}

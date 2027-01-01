@@ -1,0 +1,30 @@
+# Tests of check_slowdown@1. A handmade UI fixture, run by the browser suite; a message with a `model` reading needs no Gemini.
+# Run through diagnose_gpu_issue.
+scenarios:
+  - id: C1
+    title: The advice does not help; the log names the problem
+    fixture: overheating
+    contact: {channel: CLI, mobile: "5550100002"}
+    script:
+      - user: {text: "My training job on the GPU is very slow", model: {act: NEW_INTENT, intent: GPU_PROBLEM}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_instance}
+      - user: {text: "gpu-sun-01", model: {act: ANSWER}}
+      - expect: {cursor: ask_busy}
+      - user: {button: "yes"}
+      - expect: {cursor: check_slowdown/ask_job}
+      - user: {text: "JAX, new data set, two workers", model: {act: ANSWER}}
+      - expect: {cursor: check_slowdown/resolution_check/ask_solved}
+      - user: {button: "no"}
+      - expect: {cursor: check_slowdown/ask_log}
+      - user: {text: "It says CUDA out of memory since this morning", model: {act: ANSWER}}
+      - expect: {cursor: open_ticket/ask_existing}
+      - user: {button: "no"}
+      - expect: {cursor: open_ticket/confirm_open}
+      - user: {button: "yes"}
+      - expect: {status: COMPLETED}
+    assert:
+      visited: [check_slowdown/read_job, check_slowdown/find_pattern, check_slowdown/explain_heat, check_slowdown/ask_log, check_slowdown/read_log, check_slowdown/name_problem, check_slowdown/needs_ticket]
+      decisions: {problem_kind: K1_HOT}
+      created: {tickets: 1}

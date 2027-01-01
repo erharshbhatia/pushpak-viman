@@ -1,0 +1,44 @@
+# Tests of collect_feedback@1. A handmade UI fixture, run by the browser suite; a message with a `model` reading needs no Gemini.
+# Run through usage_and_cost.
+scenarios:
+  - id: C1
+    title: A score with a note is saved once
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "show my usage", model: {act: NEW_INTENT, intent: USAGE_AND_COST}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_period}
+      - user: {button: LAST_MONTH}
+      - expect: {cursor: another_period, says: ["GPU hours"]}
+      - user: {button: "no"}
+      - expect: {cursor: collect_feedback/ask_score}
+      - user: {button: "4"}
+      - expect: {cursor: collect_feedback/ask_note}
+      - user: {text: "Clear numbers, thanks", model: {act: ANSWER}}
+      - expect: {status: COMPLETED, says: ["helps us improve"]}
+    assert:
+      visited: [collect_feedback/ask_score, collect_feedback/ask_note, collect_feedback/save_score, collect_feedback/thanks, collect_feedback/done]
+      tool_calls: {feedback.submit: 1}
+      created: {feedback: 1}
+
+  - id: C2
+    title: Skipping saves nothing
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "show my usage", model: {act: NEW_INTENT, intent: USAGE_AND_COST}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_period}
+      - user: {button: LAST_MONTH}
+      - expect: {cursor: another_period, says: ["GPU hours"]}
+      - user: {button: "no"}
+      - expect: {cursor: collect_feedback/ask_score}
+      - user: {button: skip}
+      - expect: {status: COMPLETED}
+    assert:
+      visited: [collect_feedback/done]
+      tool_calls: {feedback.submit: 0}
+      created: {feedback: 0}

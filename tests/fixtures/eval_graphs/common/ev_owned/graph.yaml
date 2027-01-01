@@ -1,0 +1,47 @@
+# Eval fixture: puts the chat in a person's hands from a button, so a case can start
+# in a human-owned chat. The handoff graph (`ev_person`) is a special graph the
+# orchestrator keeps out of its catalog, so it cannot be started by a button.
+graph:
+  id: ev_owned
+  version: 1
+  kind: ROOT
+  title: Test set-up (supervisor queue)
+
+intents:
+  - id: EV_OWNED_SETUP
+    description: Test set-up only, started by a button; never something a customer asks for
+    examples: {en: ["(test set-up button)"]}
+    buttons: [menu.ev_owned]
+
+requires:
+  channels: [CLI]
+
+context: {}
+
+entry: handoff
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done
+
+nodes:
+  handoff:
+    type: HANDOFF
+    queue: support
+    reason_codes: "['CUSTOMER_REQUEST']"
+    summary: summary
+    customer_message: connecting
+    sla: 1h
+    edges: {release: done, sla_breach: done}
+
+  done:
+    type: COMPLETE
+    outcome: HANDED_OFF
+
+responses:
+  summary:
+    mode: TEMPLATE
+    text: {en: {default: "Test set-up: chat placed with a person."}}
+  connecting:
+    mode: TEMPLATE
+    text: {en: {default: "A person from our team will reply here."}}

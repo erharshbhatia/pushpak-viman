@@ -1,0 +1,15 @@
+# Test graph: the called graph that calls the one asking the yes/no question.
+graph: {id: toy_sign_in, version: 1, kind: SUBGRAPH, title: Toy sign in}
+interface:
+  inputs:
+    number: {type: string}
+  outcomes: [SIGNED, DECLINED]
+entry: code
+nodes:
+  code:
+    type: SUBGRAPH
+    graph: toy_code@1
+    input: {number: input.number}
+    edges: {SIGNED: signed, DECLINED: declined}
+  signed: {type: COMPLETE, outcome: SIGNED}
+  declined: {type: COMPLETE, outcome: DECLINED}

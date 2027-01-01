@@ -1,0 +1,10 @@
+graph: {id: sub, version: 1, kind: SUBGRAPH, title: Sub}
+interface:
+  outcomes: [DONE]
+entry: inner
+nodes:
+  inner:
+    type: SUBGRAPH
+    graph: sub@1
+    edges: {DONE: finish}
+  finish: {type: COMPLETE, outcome: DONE}

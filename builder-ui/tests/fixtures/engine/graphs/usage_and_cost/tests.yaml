@@ -1,0 +1,43 @@
+# Tests of usage_and_cost@1. A handmade UI fixture, run by the browser suite; a message with a `model` reading needs no Gemini.
+scenarios:
+  - id: U1
+    title: Last month, then this month
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "what did we spend last month", model: {act: NEW_INTENT, intent: USAGE_AND_COST}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_period}
+      - user: {button: LAST_MONTH}
+      - expect: {cursor: another_period, says: ["GPU hours"]}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_period, ctx: {looks: 2}}
+      - user: {button: CURRENT_MONTH}
+      - expect: {cursor: another_period}
+      - user: {button: "no"}
+      - expect: {cursor: collect_feedback/ask_score}
+      - user: {button: "5"}
+      - expect: {cursor: collect_feedback/ask_note}
+      - user: {text: "good", model: {act: ANSWER}}
+      - expect: {status: COMPLETED}
+    assert:
+      outcome: SHOWN
+      visited: [find_customer, first_look, ask_period, load_usage, any_usage, tell_usage, another_period, looks_left, count_look, ask_feedback]
+      visit_count: {load_usage: 2}
+      tool_calls: {billing.get_usage_summary: 2}
+
+  - id: U2
+    title: No answer ends quietly
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "show my usage", model: {act: NEW_INTENT, intent: USAGE_AND_COST}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_period}
+      - advance: "12h"
+      - expect: {status: COMPLETED}
+    assert:
+      outcome: EXPIRED
+      visited: [ask_period, done_expired]

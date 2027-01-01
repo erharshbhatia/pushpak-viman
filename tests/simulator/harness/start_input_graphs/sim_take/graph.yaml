@@ -1,0 +1,30 @@
+# sim_take@1 — a harness test graph for start inputs: accepts the period a
+# finished run offers and skips its question. Buttons only (no model). Test-only names.
+graph: {id: sim_take, version: 1, kind: ROOT, title: Simulator take test, owner: simulator}
+intents:
+  - id: SIM_TAKE
+    description: Harness test intent that takes a period
+    examples: {en: ["sim take test"]}
+requires: {assurance: L0, channels: [CLI]}
+context:
+  which: {type: "enum[CURRENT, PREVIOUS]", source: CUSTOMER}
+accepts:
+  period: {into: ctx.which}
+entry: pick
+defaults: {prompt_ttl: 24h, on_prompt_expired: done}
+nodes:
+  pick:
+    type: CHOOSE
+    prompt: pick
+    choices: [CURRENT, PREVIOUS]
+    save_as: ctx.which
+    when_known: {mode: skip}
+    edges: {next: tell}
+  tell:
+    type: RESPOND
+    message: tell
+    edges: {next: done}
+  done: {type: COMPLETE, outcome: DONE}
+responses:
+  pick: {mode: TEMPLATE, text: {en: {default: "Which period?"}}}
+  tell: {mode: TEMPLATE, text: {en: {default: "Taken the {{ ctx.which }} period."}}}

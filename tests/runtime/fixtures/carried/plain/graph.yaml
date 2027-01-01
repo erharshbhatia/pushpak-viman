@@ -1,0 +1,11 @@
+# A root graph without `accepts`: any declared slot may take a start input (checked).
+graph: {id: plain, version: 1, kind: ROOT, title: Plain}
+intents:
+  - {id: plain, description: Plain, examples: {en: ["plain"]}}
+context:
+  n: {type: int, source: COMPUTED}
+  now_seen: {type: string, source: COMPUTED, freshness: REALTIME}
+entry: show
+defaults: {prompt_ttl: 1h, on_prompt_expired: show}
+nodes:
+  show: {type: COMPLETE, outcome: DONE}

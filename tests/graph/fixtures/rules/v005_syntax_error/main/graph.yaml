@@ -1,0 +1,19 @@
+# Rule fixture: v005_syntax_error
+graph: {id: main, version: 1, kind: ROOT, title: v005_syntax_error}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  answer: {type: bool, source: CUSTOMER}
+entry: compute
+nodes:
+  compute:
+    type: SET
+    set: {ctx.answer: "true &&"}
+    edges: {next: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}

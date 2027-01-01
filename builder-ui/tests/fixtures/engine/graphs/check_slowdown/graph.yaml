@@ -1,0 +1,255 @@
+# check_slowdown@1: heat or a starving job. A handmade UI fixture.
+# Asks about the job, tries one hint after another, and asks for evidence before a ticket.
+graph:
+  id: check_slowdown
+  version: 1
+  kind: SUBGRAPH
+  title: Check a slow GPU
+  description: Tell heat from a job that keeps the GPU waiting, and try the fixes one at a time
+  owner: gpu-support
+  connectors: [gpucloud]
+
+interface:
+  inputs:
+    target: {type: gpucloud.Instance}
+    health: {type: gpucloud.InstanceHealth}
+  outputs:
+    problem:  {type: string}
+    answers:  {type: string}
+    findings: {type: string}
+  outcomes: [FIXED, NEEDS_TICKET, UNCLEAR]
+
+params:
+  low_use_pct: 40
+  max_answer_tries: 2
+
+types:
+  JobAnswers:
+    fields:
+      framework:     {type: string, required: false}
+      new_code:      {type: bool, required: false}
+      loader_workers: {type: int, required: false}
+      confidence:    {type: decimal}
+  LogAnswers:
+    fields:
+      sign:       {type: "enum[NONE, OUT_OF_MEMORY, TIMEOUT, NAN_LOSS, UNSURE]"}
+      since:      {type: string, required: false}
+      confidence: {type: decimal}
+  Pattern:
+    fields:
+      cause: {type: "enum[HEAT, WAITING_FOR_DATA, NOT_CLEAR]"}
+      basis: {type: string}
+  Problem:
+    fields:
+      problem: {type: string}
+      reason:  {type: string}
+
+context:
+  health:     {type: gpucloud.InstanceHealth, source: ENTERPRISE}
+  findings:   {type: string,                  source: COMPUTED}
+  tried:      {type: list<string>,            source: COMPUTED}
+  job_text:   {type: string,                  source: CUSTOMER}
+  job:        {type: local.JobAnswers,        source: MODEL}
+  pattern:    {type: local.Pattern,           source: COMPUTED}
+  log_text:   {type: string,                  source: CUSTOMER}
+  log:        {type: local.LogAnswers,        source: MODEL}
+  problem:    {type: local.Problem,           source: COMPUTED}
+
+entry: note_readings
+
+nodes:
+  note_readings:
+    type: SET
+    description: The readings a ticket would carry
+    set:
+      ctx.health: input.health
+      ctx.tried: "[]"
+      ctx.findings: >-
+        'use ' + string(input.health.average_utilisation_pct) + '%; hottest GPU ' + string(input.health.max_temperature_c) +
+        ' C (limit ' + string(input.health.max_safe_temperature_c) + ' C); throttling: ' + (input.health.thermal_throttling ? 'yes' : 'no')
+    edges: {next: ask_job}
+
+  ask_job:
+    type: COLLECT
+    prompt: ask_job
+    slot: {name: job_text, type: string, extract: none, validate: "size(value) > 0"}
+    max_attempts: params.max_answer_tries
+    save_as: ctx.job_text
+    edges: {next: read_job, exhausted: no_job}
+
+  no_job:
+    type: SET
+    set: {ctx.job_text: "'(no answer)'"}
+    edges: {next: find_pattern}
+
+  read_job:
+    type: EXTRACT
+    description: What the customer says about the job; a clue, not proof
+    from: ctx.job_text
+    prompt: read_job
+    schema: local.JobAnswers
+    min_confidence: 0.5
+    save_as: ctx.job
+    edges: {next: find_pattern, low_confidence: find_pattern, error: find_pattern}
+
+  find_pattern:
+    type: DECIDE
+    policy: pattern
+    save_as: ctx.pattern
+    edges: {next: route_pattern, unknown: tell_not_clear}
+
+  route_pattern:
+    type: BRANCH
+    switch: ctx.pattern.cause
+    edges: {HEAT: explain_heat, WAITING_FOR_DATA: explain_waiting, default: tell_not_clear}
+
+  explain_heat:
+    type: RESPOND
+    message: heat
+    edges: {next: solved}
+
+  explain_waiting:
+    type: RESPOND
+    message: waiting
+    edges: {next: solved}
+
+  solved:
+    type: SUBGRAPH
+    graph: resolution_check@1
+    input: {topic: "'SLOW_GPU'", tried: ctx.tried, checks: "['read_log']"}
+    save_as: ctx
+    edges: {SOLVED: fixed, TRY_NEXT: ask_log, OUT_OF_CHECKS: unclear}
+
+  tell_not_clear:
+    type: RESPOND
+    message: not_clear
+    edges: {next: ask_log}
+
+  ask_log:
+    type: COLLECT
+    prompt: ask_log
+    slot: {name: log_text, type: string, extract: none, validate: "size(value) > 0"}
+    max_attempts: params.max_answer_tries
+    save_as: ctx.log_text
+    edges: {next: read_log, exhausted: no_log}
+
+  no_log:
+    type: SET
+    set:
+      ctx.log_text: "'(no answer)'"
+      ctx.problem: "{'problem': 'ENGINEER_REVIEW', 'reason': 'the customer did not describe the job log'}"
+    edges: {next: needs_ticket}
+
+  read_log:
+    type: EXTRACT
+    from: ctx.log_text
+    prompt: read_log
+    schema: local.LogAnswers
+    min_confidence: 0.6
+    save_as: ctx.log
+    edges: {next: name_problem, low_confidence: only_a_feeling, error: only_a_feeling}
+
+  only_a_feeling:
+    type: SET
+    description: Nothing in the log points to a cause, so an engineer reviews it
+    set:
+      ctx.problem: "{'problem': 'ENGINEER_REVIEW', 'reason': 'the job log shows no known sign'}"
+    edges: {next: needs_ticket}
+
+  name_problem:
+    type: DECIDE
+    policy: problem_kind
+    save_as: ctx.problem
+    edges: {next: needs_ticket, unknown: only_a_feeling}
+
+  fixed:
+    type: COMPLETE
+    outcome: FIXED
+    output: {findings: ctx.findings, answers: ctx.job_text}
+
+  needs_ticket:
+    type: COMPLETE
+    outcome: NEEDS_TICKET
+    output:
+      problem: ctx.problem.problem
+      answers: "'job: ' + ctx.job_text + ' | log: ' + ctx.log_text"
+      findings: "ctx.findings + '; ' + ctx.problem.reason"
+
+  unclear:
+    type: COMPLETE
+    outcome: UNCLEAR
+    output: {findings: ctx.findings, answers: ctx.job_text}
+
+policies:
+  pattern:
+    output:
+      cause: {type: "enum[HEAT, WAITING_FOR_DATA, NOT_CLEAR]"}
+      basis: {type: string}
+    rules:
+      - id: P1_HEAT
+        when: "ctx.health.thermal_throttling"
+        then: {cause: "'HEAT'", basis: "'clocks are lowered at ' + string(ctx.health.max_temperature_c) + ' C'"}
+      - id: P2_WAITING
+        when: "ctx.health.average_utilisation_pct < params.low_use_pct"
+        then: {cause: "'WAITING_FOR_DATA'", basis: "'GPU use is below ' + string(params.low_use_pct) + '%'"}
+      - id: P3_NOT_CLEAR
+        when: "true"
+        then: {cause: "'NOT_CLEAR'", basis: "'temperature and use look normal'"}
+    on_unknown: {cause: "'NOT_CLEAR'", basis: "'a reading is missing'"}
+
+  problem_kind:
+    output:
+      problem: {type: string}
+      reason:  {type: string}
+    rules:
+      - id: K1_HOT
+        when: "ctx.health.thermal_throttling"
+        then: {problem: "'OVERHEATING'", reason: "'still throttling after the advice'"}
+      - id: K2_LOG_SIGN
+        when: "ctx.log.sign in ['OUT_OF_MEMORY', 'TIMEOUT', 'NAN_LOSS']"
+        then: {problem: "'SLOW_JOB'", reason: "'the job log shows ' + ctx.log.sign"}
+      - id: K3_NO_SIGN
+        when: "true"
+        then: {problem: "'ENGINEER_REVIEW'", reason: "'no sign in the job log'"}
+    on_unknown: {problem: "'ENGINEER_REVIEW'", reason: "'the log answers are incomplete'"}
+
+responses:
+  ask_job:
+    mode: TEMPLATE
+    text:
+      en:
+        default: |
+          Tell me a little about the job:
+          1. Which framework does it use?
+          2. Did you change the code or the data lately?
+          3. How many data-loader workers does it have, if you know?
+  heat:
+    mode: LLM_PHRASED
+    instructions: >
+      In two short sentences, say that the GPU lowers its speed because of heat, with the
+      temperature and the safe limit from the evidence, and suggest a power cap until the cooling
+      is checked. Do not blame the customer's job.
+    evidence: [ctx.health.max_temperature_c, ctx.health.max_safe_temperature_c, ctx.pattern]
+    fallback: {en: {default: "The hottest GPU is at {{ ctx.health.max_temperature_c }} °C; the safe limit is {{ ctx.health.max_safe_temperature_c }} °C, so it runs slower to protect itself. A power cap helps until we check the cooling."}}
+  waiting:
+    mode: LLM_PHRASED
+    instructions: >
+      In two short sentences, say that the GPUs wait for data, with the use from the evidence, and
+      suggest more data-loader workers or local storage. Mention the framework only if it is known.
+    evidence: [ctx.health.average_utilisation_pct, ctx.job, ctx.pattern]
+    fallback: {en: {default: "The GPUs are used at only {{ ctx.health.average_utilisation_pct }}%: they wait for data. Try more data-loader workers, or copy the data to local storage."}}
+  not_clear:
+    mode: TEMPLATE
+    text: {en: {default: "Temperature and use look normal, so I won't guess. The job log may tell us more."}}
+  ask_log:
+    mode: TEMPLATE
+    text: {en: {default: "What are the last lines of the job log, and since when do you see them?"}}
+
+prompts:
+  read_job: |
+    The customer describes a machine-learning job. Fill the schema with what they said and leave a
+    field empty when they did not say it. Confidence is 0 to 1.
+  read_log: |
+    The customer pasted or described the end of a job log. Choose the sign it shows: running out of
+    GPU memory, a timeout, a loss that is not a number, or NONE. Use UNSURE when they don't know.
+    Confidence is 0 to 1.

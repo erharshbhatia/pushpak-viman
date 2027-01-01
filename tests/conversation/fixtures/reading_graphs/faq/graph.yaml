@@ -1,0 +1,17 @@
+# Reading-test catalog: only the intent and the title are read; the nodes just make it load.
+graph: {id: faq, version: 1, kind: ROOT, title: General questions}
+intents:
+  - id: ASK_FAQ
+    description: >-
+      Customer asks a general question about the service, such as how something works, what is
+      needed to sign up, or what a term means. Not when they want their own report or a data
+      centre's address, report a fault, or ask us to change or do something.
+    examples:
+      en: ["how do spot instances work", "what do I need to open an account", "what does reserved capacity mean"]
+requires: {channels: [CLI]}
+entry: say
+nodes:
+  say: {type: RESPOND, message: said, edges: {next: done}}
+  done: {type: COMPLETE, outcome: SHOWN}
+responses:
+  said: {mode: TEMPLATE, text: {en: {default: "Here is the answer."}}}

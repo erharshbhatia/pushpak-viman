@@ -1,0 +1,81 @@
+# resolution_check@1: did the advice help, and if not, which check is left? A handmade UI fixture.
+graph:
+  id: resolution_check
+  version: 1
+  kind: SUBGRAPH
+  title: Check whether the problem is solved
+  description: Ask whether the advice helped, and hand back the next check that was not tried
+  owner: support-desk
+
+interface:
+  inputs:
+    topic:  {type: string}
+    tried:  {type: list<string>}
+    checks: {type: list<string>}
+  outputs:
+    next_check: {type: string}
+    tried:      {type: list<string>}
+  outcomes: [SOLVED, TRY_NEXT, OUT_OF_CHECKS]
+
+context:
+  untried:    {type: list<string>, source: COMPUTED}
+  next_check: {type: string,       source: COMPUTED}
+
+entry: ask_solved
+
+nodes:
+  ask_solved:
+    type: CONFIRM
+    description: The same question after every piece of advice
+    prompt: ask_solved
+    edges: {yes: tell_great, no: list_untried}
+
+  tell_great:
+    type: RESPOND
+    message: great
+    edges: {next: solved}
+
+  list_untried:
+    type: SET
+    description: Checks the caller offers that the customer has not done yet
+    set:
+      ctx.untried: "input.checks.filter(c, !(c in input.tried))"
+    edges: {next: any_untried}
+
+  any_untried:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "size(ctx.untried) > 0", to: take_next}
+        - {to: out_of_checks}
+
+  take_next:
+    type: SET
+    set:
+      ctx.next_check: "ctx.untried[0]"
+    edges: {next: try_next}
+
+  solved:
+    type: COMPLETE
+    outcome: SOLVED
+    output: {tried: input.tried}
+
+  try_next:
+    type: COMPLETE
+    outcome: TRY_NEXT
+    output:
+      next_check: ctx.next_check
+      tried: "input.tried + [ctx.next_check]"
+
+  out_of_checks:
+    type: COMPLETE
+    outcome: OUT_OF_CHECKS
+    output: {tried: input.tried}
+
+responses:
+  ask_solved:
+    mode: TEMPLATE
+    text: {en: {default: "Did that solve the problem?"}}
+  great:
+    mode: TEMPLATE
+    text: {en: {default: "Great, glad it runs again."}}

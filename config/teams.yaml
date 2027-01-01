@@ -1,0 +1,37 @@
+# Teams (queues) a HANDOFF node can send a customer to at Akasha Compute (fictional).
+# The key is the queue id stored in a graph, `title` is what a workflow author sees, and
+# `reasons` are the reasons usually given for that team.
+
+emergency:
+  title: Data-centre emergency desk
+  reasons:
+    - The customer reports fire, smoke, an electric shock or an injury
+
+hardware_engineering:
+  title: GPU hardware engineers
+  reasons:
+    - A GPU shows a hardware fault
+    - A restart failed or its result is unknown
+
+platform_support:
+  title: Platform support
+  reasons:
+    - The cause of a problem could not be found
+    - An instance could not be checked
+
+capacity_team:
+  title: Capacity team
+  reasons:
+    - A quota request could not be sent
+
+billing_support:
+  title: Billing support
+  reasons:
+    - The customer questions a cost
+    - The usage could not be shown
+
+customer_support:
+  title: Customer support
+  reasons:
+    - The customer asked for a person
+    - The account could not be found

@@ -1,0 +1,51 @@
+# Bengali words of danger in a data centre, in Bengali script and typed in Latin letters. A
+# draft: a native speaker should review it before real use. Same rules as the English list.
+language: bn
+version: 1
+categories:
+  fire:
+    - আগুন
+    - আগুন লেগ*
+    - আগুন লাগ*
+    - পোড়া গন্ধ
+    - পোড়া গন্ধ
+    - সার্ভার পুড়*
+    - বিস্ফোরণ
+    - agun
+    - agun leg*
+    - agun lag*
+    - pora gondho
+    - server pur*
+    - bisforon
+  smoke:
+    - ধোঁয়া
+    - ধোঁয়া
+    - dhoa
+    - dhoya
+  sparks:
+    - স্ফুলিঙ্গ
+    - ফুলকি
+    - শর্ট সার্কিট
+    - fulki
+    - short circuit
+  shock:
+    - কারেন্ট লাগ*
+    - কারেন্ট লেগ*
+    - শক লেগ*
+    - খোলা তার
+    - current lag*
+    - current leg*
+    - shock leg*
+    - khola tar
+  gas_or_flood:
+    - গ্যাস লিক
+    - জল ঢুক*
+    - gas leak
+    - jol dhuk*
+  injury:
+    - অজ্ঞান
+    - আহত
+    - শ্বাস নিচ্ছে না
+    - oggan
+    - ahoto
+    - shash nicche na

@@ -1,0 +1,382 @@
+{
+  "graph_id": "emergency",
+  "version": 1,
+  "kind": "ROOT",
+  "spec": {
+    "graph": {
+      "id": "emergency",
+      "version": 1,
+      "kind": "ROOT",
+      "title": "Data-hall emergency",
+      "description": "Safety advice first, an urgent ticket when the account is known, then a person at once",
+      "owner": "site-safety",
+      "connectors": [
+        "gpucloud"
+      ]
+    },
+    "intents": [
+      {
+        "id": "DATA_HALL_EMERGENCY",
+        "description": "Smoke, fire, water, sparks or an injured person in a data hall or rack",
+        "examples": {
+          "en": [
+            "There is smoke coming from my rack",
+            "Water is dripping on the servers",
+            "I see sparks behind the cabinet",
+            "The fire alarm is on in the data hall",
+            "Someone got hurt moving a server",
+            "It smells like something is burning in cage 4"
+          ]
+        },
+        "buttons": [
+          "menu.emergency"
+        ]
+      }
+    ],
+    "interface": null,
+    "requires": {
+      "assurance": null,
+      "channels": [
+        "WEB",
+        "WHATSAPP",
+        "CLI"
+      ]
+    },
+    "params": {
+      "place_wait": "2m",
+      "person_sla": "5m"
+    },
+    "types": {},
+    "context": {
+      "danger": {
+        "type": "string",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "place": {
+        "type": "string",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": true
+      },
+      "account": {
+        "type": "gpucloud.Account",
+        "source": "ENTERPRISE",
+        "freshness": "SLOW",
+        "pii": false
+      },
+      "ticket": {
+        "type": "gpucloud.Ticket",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      }
+    },
+    "entry": "note_danger",
+    "defaults": {
+      "prompt_ttl": "10m",
+      "on_prompt_expired": "expired_close"
+    },
+    "nodes": {
+      "note_danger": {
+        "edges": {
+          "next": "safety_first"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.danger": "has(turn.text) && size(turn.text) > 0 ? turn.text : 'emergency button'"
+        }
+      },
+      "safety_first": {
+        "edges": {
+          "next": "ask_place"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "safety_first"
+      },
+      "ask_place": {
+        "edges": {
+          "next": "find_contact",
+          "exhausted": "no_place",
+          "timeout": "no_place"
+        },
+        "type": "COLLECT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_place",
+        "prompt_ttl": "params.place_wait",
+        "retry_prompts": {},
+        "slot": {
+          "name": "place",
+          "type": "string",
+          "extract": "none",
+          "pattern": null,
+          "validate": "size(value) > 0"
+        },
+        "accept": [
+          "text"
+        ],
+        "max_attempts": 1,
+        "save_as": "ctx.place"
+      },
+      "no_place": {
+        "edges": {
+          "next": "find_contact"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.place": "'unknown'"
+        }
+      },
+      "find_contact": {
+        "edges": {
+          "next": "open_urgent_ticket",
+          "error": "call_person"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "account": {
+            "tool": "accounts.find",
+            "input": {
+              "identifier": "conversation.contact.mobile"
+            },
+            "save_as": "ctx.account",
+            "optional": false
+          }
+        },
+        "deadline": "3s"
+      },
+      "open_urgent_ticket": {
+        "edges": {
+          "confirmed": "tell_ticket",
+          "failed": "call_person",
+          "unknown": "call_person"
+        },
+        "type": "ACT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "tool": "tickets.create",
+        "input": {
+          "account_id": "ctx.account.account_id",
+          "category": "'SAFETY'",
+          "priority": "'URGENT'",
+          "subject": "'Emergency reported in chat'",
+          "details": "'Reported: ' + ctx.danger + ' | place: ' + ctx.place"
+        },
+        "idempotency_key": "ctx.account.account_id + ':' + traversal.id + ':EMERGENCY'",
+        "requires_confirmation": false,
+        "correlate": null,
+        "save_as": "ctx.ticket"
+      },
+      "tell_ticket": {
+        "edges": {
+          "next": "call_person_with_ticket"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "ticket_opened"
+      },
+      "call_person_with_ticket": {
+        "edges": {
+          "release": "done_handled",
+          "sla_breach": "tell_still_calling"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "site_safety",
+        "reason_codes": "['DATA_HALL_EMERGENCY']",
+        "summary": "person_summary_ticket",
+        "customer_message": "person_coming",
+        "sla": "params.person_sla"
+      },
+      "call_person": {
+        "edges": {
+          "release": "done_handled",
+          "sla_breach": "tell_still_calling"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "site_safety",
+        "reason_codes": "['DATA_HALL_EMERGENCY', 'NO_TICKET']",
+        "summary": "person_summary",
+        "customer_message": "person_coming",
+        "sla": "params.person_sla"
+      },
+      "tell_still_calling": {
+        "edges": {
+          "next": "done_no_answer"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "still_calling"
+      },
+      "expired_close": {
+        "edges": {
+          "next": "done_expired"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "expired"
+      },
+      "done_handled": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "HANDLED",
+        "output": {}
+      },
+      "done_no_answer": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "NO_ANSWER",
+        "output": {}
+      },
+      "done_expired": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "EXPIRED",
+        "output": {}
+      }
+    },
+    "policies": {},
+    "responses": {
+      "safety_first": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Leave the data hall now and keep others out. Don't touch racks, cables or water on the floor. If there is fire or someone is hurt, call the emergency services first.\n"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "ask_place": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Which hall and rack is it? If you don't know, just say so; I'm calling the safety team either way."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "ticket_opened": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Urgent ticket {{ ctx.ticket.ticket_id }} is open ({{ ctx.ticket.status | lower }})."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "person_coming": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The site safety team is being called right now. Stay outside the hall."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "person_summary_ticket": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "EMERGENCY: '{{ ctx.danger }}'. Place: {{ ctx.place }}. Ticket {{ ctx.ticket.ticket_id }} for {{ ctx.account.account_id }}."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "person_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "EMERGENCY: '{{ ctx.danger }}'. Place: {{ ctx.place }}. No ticket could be opened; contact {{ conversation.contact.mobile | default('unknown') }}."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "still_calling": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "We are still calling the safety team. If anyone is in danger, call the emergency services now."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "expired": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I closed this chat. If the danger is not over, write again or call the emergency services."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {}
+  },
+  "layout": null
+}

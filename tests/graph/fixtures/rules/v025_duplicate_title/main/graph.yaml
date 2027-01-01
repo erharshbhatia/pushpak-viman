@@ -1,0 +1,23 @@
+# Rule fixture: v025_duplicate_title (a warning: two nodes named "Say hello"; the graph stays valid)
+graph: {id: main, version: 1, kind: ROOT, title: v025_duplicate_title}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+entry: greet
+nodes:
+  greet:
+    type: INFORM
+    title: Say hello
+    message: hello
+    edges: {next: greet_again}
+  greet_again:
+    type: INFORM
+    title: "  say HELLO "
+    message: hello
+    edges: {next: done}
+  done: {type: COMPLETE, title: All done, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  hello: {mode: TEMPLATE, text: {en: {default: "Hello!"}}}

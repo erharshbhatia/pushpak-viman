@@ -1,0 +1,30 @@
+# Start inputs: accepts three vocabulary names, one into an ENTERPRISE slot, and
+# offers two. Test-only names; no tenant concept.
+graph: {id: carried, version: 1, kind: ROOT, title: Carried}
+intents:
+  - {id: carried, description: Carried, examples: {en: ["carry"]}}
+context:
+  customer_ref: {type: string, source: CUSTOMER, freshness: 1h}
+  which: {type: "enum[CURRENT, PREVIOUS]", source: CUSTOMER}
+  account: {type: string, source: ENTERPRISE, freshness: SLOW}
+  live: {type: string, source: ENTERPRISE, freshness: REALTIME}
+accepts:
+  customer_ref: {}
+  period: {into: ctx.which}
+  account_id: {into: ctx.account}
+offers:
+  customer_ref: {value: ctx.customer_ref}
+  account_id: {value: ctx.account}
+entry: ask_ref
+defaults: {prompt_ttl: 1h, on_prompt_expired: end}
+nodes:
+  ask_ref:
+    type: COLLECT
+    prompt: ask_ref
+    slot: {name: customer_ref, type: string}
+    max_attempts: 2
+    save_as: ctx.customer_ref
+    edges: {next: end, exhausted: end}
+  end: {type: COMPLETE, outcome: DONE}
+responses:
+  ask_ref: {mode: TEMPLATE, text: {en: {default: "Which reference?"}}}

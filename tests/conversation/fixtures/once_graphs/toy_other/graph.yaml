@@ -1,0 +1,18 @@
+# Test graph: asks for another number of the same form. Test-only names.
+graph: {id: toy_other, version: 1, kind: SUBGRAPH, title: Toy other}
+interface:
+  outcomes: [GIVEN]
+context:
+  number: {type: string, source: CUSTOMER}
+entry: ask_other
+nodes:
+  ask_other:
+    type: COLLECT
+    prompt: ask_other
+    slot: {name: number, type: string, extract: pattern, pattern: '^\d{6}$'}
+    max_attempts: 2
+    save_as: ctx.number
+    edges: {next: given, exhausted: given}
+  given: {type: COMPLETE, outcome: GIVEN}
+responses:
+  ask_other: {mode: TEMPLATE, text: {en: {default: "Type another number."}}}

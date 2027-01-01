@@ -1,0 +1,268 @@
+# request_quota_increase@1: ask the capacity team to raise one GPU quota. The bot sends the
+# request; people decide, so no reply here says that the limit was raised.
+graph:
+  id: request_quota_increase
+  version: 1
+  kind: ROOT
+  title: Request a higher quota
+  description: Send a request to raise one of the account's GPU quotas
+  owner: capacity-team
+  connectors: [gpucloud]
+
+intents:
+  - id: REQUEST_QUOTA_INCREASE
+    description: Customer wants more GPUs than their quota allows, or cannot start an instance because a limit is reached
+    examples:
+      en:
+        - "I need a higher GPU quota"
+        - "Increase my A100 limit"
+        - "I can't launch another instance, it says quota reached"
+        - "We need 16 H100s, can you raise the limit?"
+        - "Quota exceeded error"
+        - "How do I get more GPUs?"
+        - "Please raise our limit for next month's training"
+        - "What is my GPU limit?"
+        - "My account is capped at 8 GPUs"
+        - "Request a quota increase"
+      hi:
+        - "मुझे ज़्यादा GPU कोटा चाहिए"
+        - "GPU लिमिट बढ़ा दो"
+        - "quota badhana hai"
+        - "aur GPU chahiye, limit khatam ho gayi"
+        - "A100 ki limit badha do"
+        - "naya instance start nahi ho raha, quota full hai"
+      bn:
+        - "আমার আরও GPU কোটা লাগবে"
+        - "GPU লিমিট বাড়িয়ে দিন"
+        - "quota barate hobe"
+        - "aro GPU lagbe, limit sesh"
+        - "A100 er limit bariye din"
+        - "notun instance cholche na, quota full"
+    buttons: [menu.request_quota_increase]
+    menu_label: {en: Get more GPUs, hi: ज़्यादा GPU लें, bn: আরও GPU নিন}
+    about: your request for more GPUs
+
+requires:
+  channels: [WEB, WHATSAPP, CLI]
+
+params:
+  most_gpus: 1024
+
+context:
+  named_account: {type: string,                      source: CUSTOMER, pii: true}
+  account:    {type: gpucloud.Account,            source: ENTERPRISE}
+  quotas:     {type: list<gpucloud.Quota>,        source: ENTERPRISE}
+  quota:      {type: gpucloud.Quota,              source: CUSTOMER}
+  capacity:   {type: list<gpucloud.GpuCapacity>,  source: ENTERPRISE}
+  new_limit:  {type: int,                         source: CUSTOMER, describe: "the total number of GPUs the customer wants"}
+  reason:     {type: string,                      source: CUSTOMER, describe: "what the extra GPUs are for"}
+  request:    {type: gpucloud.QuotaIncrease,      source: ENTERPRISE}
+
+accepts:
+  named_account: {}
+
+entry: identify
+
+defaults:
+  prompt_ttl: 24h
+  on_prompt_expired: expired
+  on_human_request: talk_to_person
+
+nodes:
+  identify:
+    type: SUBGRAPH
+    graph: identify_account@1
+    input: {named_account: ctx.named_account}
+    save_as: ctx
+    edges: {IDENTIFIED: list_quotas, NOT_IDENTIFIED: talk_to_person}
+
+  list_quotas:
+    type: FETCH
+    calls:
+      quotas: {tool: quotas.list, input: {account_id: ctx.account.account_id}, save_as: ctx.quotas}
+    deadline: 5s
+    edges: {next: route_by_count, error: hand_to_capacity}
+
+  route_by_count:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "count(ctx.quotas) == 0", to: hand_to_capacity}
+        - {when: "count(ctx.quotas) == 1", to: take_only}
+        - {to: ask_quota}
+
+  take_only:
+    type: SET
+    set: {ctx.quota: "first(ctx.quotas)"}
+    edges: {next: check_capacity}
+
+  ask_quota:
+    type: CHOOSE
+    prompt: ask_quota
+    options: ctx.quotas
+    option_id: "item.quota_id"
+    option_label: quota_label
+    option_description: quota_detail
+    save_as: ctx.quota
+    edges: {next: check_capacity}
+
+  # Only sets expectations: a request is welcome even when the region is full.
+  check_capacity:
+    type: FETCH
+    calls:
+      capacity: {tool: capacity.list, input: {gpu_type: ctx.quota.gpu_type, region: ctx.quota.region}, save_as: ctx.capacity}
+    deadline: 3s
+    edges: {next: route_by_capacity, error: ask_limit}
+
+  route_by_capacity:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.capacity.exists(c, c.level == 'FULL')", to: tell_region_full}
+        - {to: ask_limit}
+
+  tell_region_full:
+    type: INFORM
+    message: region_full
+    edges: {next: ask_limit}
+
+  ask_limit:
+    type: COLLECT
+    prompt: ask_limit
+    retry_prompts: {2: ask_limit_again, 3: ask_limit_again}
+    slot: {name: new_limit, type: int, extract: pattern, pattern: "\\d{1,4}", validate: "value > ctx.quota.limit && value <= params.most_gpus"}
+    accept: [text]
+    max_attempts: 3
+    save_as: ctx.new_limit
+    edges: {next: ask_reason, exhausted: hand_to_capacity}
+
+  ask_reason:
+    type: COLLECT
+    prompt: ask_reason
+    slot: {name: reason, type: string, extract: none, validate: "size(value) > 0 && size(value) <= 500"}
+    accept: [text]
+    max_attempts: 2
+    save_as: ctx.reason
+    edges: {next: confirm_request, exhausted: hand_to_capacity}
+
+  confirm_request:
+    type: CONFIRM
+    prompt: confirm_request
+    edges: {yes: send_request, no: tell_not_sent}
+
+  send_request:
+    type: ACT
+    tool: quotas.request_increase
+    input: {account_id: ctx.account.account_id, quota_id: ctx.quota.quota_id, requested_limit: ctx.new_limit, reason: ctx.reason}
+    idempotency_key: "ctx.account.account_id + ':' + ctx.quota.quota_id + ':' + string(ctx.new_limit) + ':' + traversal.id"
+    requires_confirmation: true
+    save_as: ctx.request
+    edges: {confirmed: tell_sent, failed: hand_to_capacity, unknown: hand_to_capacity}
+
+  tell_sent:
+    type: INFORM
+    message: sent
+    edges: {next: feedback}
+
+  feedback:
+    type: SUBGRAPH
+    graph: collect_feedback@1
+    input: {topic: "'Request a higher quota'", account_id: ctx.account.account_id}
+    edges: {DONE: requested}
+
+  hand_to_capacity:
+    type: HANDOFF
+    queue: capacity_team
+    reason_codes: "['QUOTA_REQUEST_NOT_SENT']"
+    summary: capacity_summary
+    customer_message: capacity_has_it
+    sla: 1h
+    edges: {release: handed_off, sla_breach: tell_delay}
+
+  talk_to_person:
+    type: SUBGRAPH
+    graph: handoff@1
+    input: {topic: "'Request a higher quota'"}
+    edges: {HANDED_OFF: handed_off}
+
+  tell_not_sent: {type: RESPOND, message: not_sent, edges: {next: declined}}
+  tell_delay:    {type: INFORM,  message: delay,    edges: {next: handed_off}}
+
+  requested:  {type: COMPLETE, outcome: REQUESTED}
+  declined:   {type: COMPLETE, outcome: DECLINED}
+  handed_off: {type: COMPLETE, outcome: HANDED_OFF}
+  expired:    {type: COMPLETE, outcome: EXPIRED}
+
+responses:
+  ask_quota:
+    mode: TEMPLATE
+    text:
+      en: {default: "Which limit would you like to raise?"}
+      hi: {default: "आप कौन सी लिमिट बढ़ाना चाहते हैं?"}
+      bn: {default: "কোন লিমিটটা বাড়াতে চান?"}
+  quota_label:
+    mode: TEMPLATE
+    text: {en: {default: "{{ item.gpu_type }}, {{ item.region }}"}}
+  quota_detail:
+    mode: TEMPLATE
+    text:
+      en: {default: "{{ item.in_use }} of {{ item.limit }} in use"}
+      hi: {default: "{{ item.limit }} में से {{ item.in_use }} इस्तेमाल में"}
+      bn: {default: "{{ item.limit }}-টার মধ্যে {{ item.in_use }}-টা ব্যবহার হচ্ছে"}
+  region_full:
+    mode: TEMPLATE
+    text:
+      en: {default: "{{ ctx.quota.region }} has no free {{ ctx.quota.gpu_type }} GPUs right now, so extra GPUs there may take longer."}
+      hi: {default: "{{ ctx.quota.region }} में अभी कोई {{ ctx.quota.gpu_type }} GPU खाली नहीं है, इसलिए वहाँ और GPU मिलने में ज़्यादा समय लग सकता है।"}
+      bn: {default: "{{ ctx.quota.region }}-এ এখন কোনো {{ ctx.quota.gpu_type }} GPU খালি নেই, তাই ওখানে বাড়তি GPU পেতে বেশি সময় লাগতে পারে।"}
+  ask_limit:
+    mode: TEMPLATE
+    text:
+      en: {default: "You are using {{ ctx.quota.in_use }} of {{ ctx.quota.limit }} {{ ctx.quota.gpu_type }} GPUs in {{ ctx.quota.region }}. How many do you need in total?"}
+      hi: {default: "{{ ctx.quota.region }} में आपके {{ ctx.quota.limit }} में से {{ ctx.quota.in_use }} {{ ctx.quota.gpu_type }} GPU इस्तेमाल में हैं। कुल कितने चाहिए?"}
+      bn: {default: "{{ ctx.quota.region }}-এ আপনার {{ ctx.quota.limit }}-টার মধ্যে {{ ctx.quota.in_use }}-টা {{ ctx.quota.gpu_type }} GPU ব্যবহার হচ্ছে। মোট কতগুলো লাগবে?"}
+  ask_limit_again:
+    mode: TEMPLATE
+    text:
+      en: {default: "Please send one number above {{ ctx.quota.limit }} and up to {{ params.most_gpus }}: the total number of GPUs you need."}
+      hi: {default: "कृपया {{ ctx.quota.limit }} से ज़्यादा और {{ params.most_gpus }} तक का एक अंक भेजें: कुल कितने GPU चाहिए।"}
+      bn: {default: "{{ ctx.quota.limit }}-এর বেশি আর {{ params.most_gpus }} পর্যন্ত একটা সংখ্যা পাঠান: মোট কতগুলো GPU লাগবে।"}
+  ask_reason:
+    mode: TEMPLATE
+    text:
+      en: {default: "What will you use them for? One line is enough; it helps the team decide faster."}
+      hi: {default: "इनका इस्तेमाल किस काम के लिए होगा? एक पंक्ति काफ़ी है; इससे टीम जल्दी फ़ैसला कर पाती है।"}
+      bn: {default: "এগুলো কী কাজে লাগবে? এক লাইনই যথেষ্ট; এতে টিম তাড়াতাড়ি সিদ্ধান্ত নিতে পারে।"}
+  confirm_request:
+    mode: TEMPLATE
+    text:
+      en: {default: "I'll ask the capacity team to raise {{ ctx.quota.gpu_type }} in {{ ctx.quota.region }} from {{ ctx.quota.limit }} to {{ ctx.new_limit }} GPUs. Shall I send it?"}
+      hi: {default: "कैपेसिटी टीम से {{ ctx.quota.region }} में {{ ctx.quota.gpu_type }} की लिमिट {{ ctx.quota.limit }} से {{ ctx.new_limit }} GPU करने का अनुरोध किया जाएगा। क्या भेज दें?"}
+      bn: {default: "ক্যাপাসিটি টিমকে {{ ctx.quota.region }}-এ {{ ctx.quota.gpu_type }}-এর লিমিট {{ ctx.quota.limit }} থেকে {{ ctx.new_limit }} GPU করার অনুরোধ করা হবে। পাঠাব?"}
+  sent:
+    mode: TEMPLATE
+    text:
+      en: {default: "Your request {{ ctx.request.request_id }} is with the capacity team. They usually answer within one working day, and the limit stays at {{ ctx.request.current_limit }} until they approve it."}
+      hi: {default: "आपका अनुरोध {{ ctx.request.request_id }} कैपेसिटी टीम के पास है। आम तौर पर एक कार्य दिवस में जवाब मिलता है। मंज़ूरी मिलने तक लिमिट {{ ctx.request.current_limit }} ही रहेगी।"}
+      bn: {default: "আপনার অনুরোধ {{ ctx.request.request_id }} ক্যাপাসিটি টিমের কাছে আছে। সাধারণত এক কাজের দিনের মধ্যে উত্তর আসে। অনুমোদন না হওয়া পর্যন্ত লিমিট {{ ctx.request.current_limit }}-ই থাকবে।"}
+  not_sent:
+    mode: TEMPLATE
+    text:
+      en: {default: "Okay, I haven't sent anything."}
+      hi: {default: "ठीक है, कुछ नहीं भेजा गया है।"}
+      bn: {default: "ঠিক আছে, কিছু পাঠানো হয়নি।"}
+  capacity_summary:
+    mode: TEMPLATE
+    text: {en: {default: "{{ ctx.account.company }} wants a higher GPU quota{% if ctx.quota is defined %} ({{ ctx.quota.gpu_type }} in {{ ctx.quota.region }}, now {{ ctx.quota.limit }}){% endif %}{% if ctx.new_limit is defined %}, wanted: {{ ctx.new_limit }}{% endif %}{% if ctx.reason is defined %}, for: {{ ctx.reason }}{% endif %}. The request was not confirmed as sent: check for an open one first."}}
+  capacity_has_it:
+    mode: TEMPLATE
+    text:
+      en: {default: "I couldn't complete this here, so I've passed it to our capacity team. They'll reply in this chat."}
+      hi: {default: "यह यहाँ पूरा नहीं हो सका, इसलिए इसे कैपेसिटी टीम को सौंप दिया गया है। टीम इसी चैट में जवाब देगी।"}
+      bn: {default: "এটা এখানে শেষ করা গেল না, তাই ক্যাপাসিটি টিমকে দেওয়া হয়েছে। টিম এই চ্যাটেই উত্তর দেবে।"}
+  delay:
+    mode: TEMPLATE
+    text:
+      en: {default: "Sorry, this is taking longer than it should. Our capacity team still has your request."}
+      hi: {default: "माफ़ कीजिए, इसमें ज़्यादा समय लग रहा है। आपका अनुरोध अब भी कैपेसिटी टीम के पास है।"}
+      bn: {default: "দুঃখিত, একটু বেশি সময় লাগছে। আপনার অনুরোধ এখনও ক্যাপাসিটি টিমের কাছে আছে।"}

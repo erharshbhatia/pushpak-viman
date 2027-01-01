@@ -1,0 +1,8 @@
+# Free GPUs in Akasha Compute's fictional regions.
+- {gpu_type: H100, region: mumbai-1, available_gpus: 6, level: LIMITED}
+- {gpu_type: H100, region: hyderabad-1, available_gpus: 48, level: AVAILABLE}
+- {gpu_type: H100, region: chennai-1, available_gpus: 0, level: FULL}
+- {gpu_type: A100, region: mumbai-1, available_gpus: 32, level: AVAILABLE}
+- {gpu_type: A100, region: hyderabad-1, available_gpus: 12, level: LIMITED}
+- {gpu_type: L40S, region: mumbai-1, available_gpus: 40, level: AVAILABLE}
+- {gpu_type: L40S, region: chennai-1, available_gpus: 24, level: AVAILABLE}

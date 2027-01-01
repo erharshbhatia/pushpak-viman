@@ -1,0 +1,25 @@
+# Event sources of the fixture catalogs (same format as config/event_sources.yaml).
+instance_operation:
+  title: Restart updates from the data centre
+  kind: AUTHORITATIVE
+  secret_env: RE_SECRET_INSTANCE_OPERATION
+  model: connectors_gpucloud.models:InstanceOperationEvent
+  event_id_field: event_id
+  key_field: operation_id
+
+rack_monitor:
+  title: Signals from the rack monitor
+  kind: HINT
+  secret_env: RE_SECRET_RACK_MONITOR
+  model: fixture_connector:RackSignal
+  event_id_field: id
+  key_field: operation_id
+  correlation_source: instance_operation
+
+maintenance:
+  title: Maintenance updates from the data centre
+  kind: AUTHORITATIVE
+  secret_env: RE_SECRET_MAINTENANCE
+  model: fixture_connector:MaintenanceUpdate
+  event_id_field: event_id
+  key_field: ticket_id

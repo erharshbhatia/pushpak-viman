@@ -1,0 +1,642 @@
+{
+  "graph_id": "maintenance_wait",
+  "version": 1,
+  "kind": "ROOT",
+  "spec": {
+    "graph": {
+      "id": "maintenance_wait",
+      "version": 1,
+      "kind": "ROOT",
+      "title": "Follow a hardware repair",
+      "description": null,
+      "owner": null,
+      "connectors": [
+        "gpucloud",
+        "fixture"
+      ]
+    },
+    "intents": [
+      {
+        "id": "FOLLOW_REPAIR",
+        "description": "Customer wants a broken GPU repaired and to hear how it goes",
+        "examples": {
+          "en": [
+            "one of my GPUs is broken"
+          ]
+        },
+        "buttons": []
+      }
+    ],
+    "interface": null,
+    "requires": null,
+    "params": {
+      "repair_wait": "72h"
+    },
+    "types": {},
+    "context": {
+      "account_id": {
+        "type": "string",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "repair": {
+        "type": "gpucloud.Ticket",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "update": {
+        "type": "fixture.MaintenanceUpdate",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "repair_now": {
+        "type": "gpucloud.Ticket",
+        "source": "ENTERPRISE",
+        "freshness": "REALTIME",
+        "pii": false
+      },
+      "account": {
+        "type": "gpucloud.Account",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "topic": {
+        "type": "string",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "saved": {
+        "type": "gpucloud.FeedbackSaved",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      }
+    },
+    "entry": "ask_account",
+    "defaults": {
+      "prompt_ttl": "24h",
+      "on_prompt_expired": "done_not_ordered"
+    },
+    "nodes": {
+      "ask_account": {
+        "edges": {
+          "next": "order_repair",
+          "exhausted": "fail_no_account"
+        },
+        "type": "COLLECT",
+        "title": "Ask for the account",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_account",
+        "prompt_ttl": null,
+        "retry_prompts": {},
+        "slot": {
+          "name": "account_id",
+          "type": "string",
+          "extract": "auto",
+          "pattern": null,
+          "validate": "size(value) == 9"
+        },
+        "accept": [
+          "text"
+        ],
+        "max_attempts": 3,
+        "save_as": "ctx.account_id"
+      },
+      "order_repair": {
+        "edges": {
+          "confirmed": "tell_ordered",
+          "failed": "done_not_ordered",
+          "unknown": "done_not_ordered"
+        },
+        "type": "ACT",
+        "title": "Order the repair",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "tool": "tickets.create",
+        "input": {
+          "account_id": "ctx.account_id",
+          "category": "'HARDWARE'",
+          "subject": "'GPU repair'",
+          "details": "'Broken GPU reported in chat'"
+        },
+        "idempotency_key": "ctx.account_id + ':repair:' + traversal.id",
+        "requires_confirmation": false,
+        "correlate": {
+          "source": "maintenance",
+          "key": "result.ticket_id"
+        },
+        "save_as": "ctx.repair"
+      },
+      "tell_ordered": {
+        "edges": {
+          "next": "wait_for_update"
+        },
+        "type": "INFORM",
+        "title": "Tell the ticket number",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "ordered"
+      },
+      "wait_for_update": {
+        "edges": {
+          "next": "route_status",
+          "timeout": "check_after_wait",
+          "turn": "read_status"
+        },
+        "type": "WAIT_EVENT",
+        "title": "Wait for a repair update",
+        "description": null,
+        "timeout": "params.repair_wait",
+        "guard": null,
+        "source": "maintenance",
+        "key": "ctx.repair.ticket_id",
+        "hints": [],
+        "save_as": "ctx.update"
+      },
+      "read_status": {
+        "edges": {
+          "next": "tell_status",
+          "error": "tell_no_status"
+        },
+        "type": "FETCH",
+        "title": "Look up the repair",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "status": {
+            "tool": "tickets.get",
+            "input": {
+              "account_id": "ctx.account_id",
+              "ticket_id": "ctx.repair.ticket_id"
+            },
+            "save_as": "ctx.repair_now",
+            "optional": false
+          }
+        },
+        "deadline": null
+      },
+      "tell_status": {
+        "edges": {
+          "next": "wait_for_update"
+        },
+        "type": "RESPOND",
+        "title": "Reply with the status",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "status_reply"
+      },
+      "tell_no_status": {
+        "edges": {
+          "next": "wait_for_update"
+        },
+        "type": "RESPOND",
+        "title": "Status not available",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "no_status"
+      },
+      "route_status": {
+        "edges": {
+          "ENGINEER_ASSIGNED": "tell_engineer",
+          "IN_PROGRESS": "tell_started",
+          "FAULT_FOUND": "tell_fault",
+          "TESTING": "tell_testing",
+          "DONE": "tell_done",
+          "default": "wait_for_update"
+        },
+        "type": "BRANCH",
+        "title": "Split by status",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": "ctx.update.status"
+      },
+      "tell_engineer": {
+        "edges": {
+          "next": "wait_for_update",
+          "skip": "tell_engineer_no_page"
+        },
+        "type": "INFORM",
+        "title": "Tell engineer assigned",
+        "description": null,
+        "timeout": null,
+        "guard": "has(ctx.update.status_page)",
+        "message": "engineer"
+      },
+      "tell_engineer_no_page": {
+        "edges": {
+          "next": "wait_for_update"
+        },
+        "type": "INFORM",
+        "title": "Tell engineer (no status page)",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "engineer_no_page"
+      },
+      "tell_started": {
+        "edges": {
+          "next": "wait_for_update"
+        },
+        "type": "INFORM",
+        "title": "Tell work started",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "started"
+      },
+      "tell_fault": {
+        "edges": {
+          "next": "wait_for_update"
+        },
+        "type": "INFORM",
+        "title": "Tell fault found",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "fault"
+      },
+      "tell_testing": {
+        "edges": {
+          "next": "wait_for_update"
+        },
+        "type": "INFORM",
+        "title": "Tell testing",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "testing"
+      },
+      "tell_done": {
+        "edges": {
+          "next": "check_plan"
+        },
+        "type": "INFORM",
+        "title": "Tell repaired",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "repaired"
+      },
+      "check_plan": {
+        "edges": {
+          "next": "route_plan",
+          "error": "done_repaired",
+          "business_error.NOT_FOUND": "ask_follow_up"
+        },
+        "type": "FETCH",
+        "title": "Check the support plan",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "account": {
+            "tool": "accounts.find",
+            "input": {
+              "identifier": "ctx.account_id"
+            },
+            "save_as": "ctx.account",
+            "optional": false
+          }
+        },
+        "deadline": null
+      },
+      "route_plan": {
+        "edges": {
+          "next": [
+            {
+              "when": "ctx.account.plan == 'ENTERPRISE'",
+              "to": "done_repaired"
+            },
+            {
+              "when": null,
+              "to": "ask_follow_up"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": "Enterprise plan?",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "ask_follow_up": {
+        "edges": {
+          "yes": "ask_topic",
+          "no": "done_repaired"
+        },
+        "type": "CONFIRM",
+        "title": "Offer a follow-up",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_follow_up",
+        "prompt_ttl": null
+      },
+      "ask_topic": {
+        "edges": {
+          "next": "save_topic",
+          "exhausted": "done_repaired"
+        },
+        "type": "COLLECT",
+        "title": "Ask what to follow up",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_topic",
+        "prompt_ttl": null,
+        "retry_prompts": {},
+        "slot": {
+          "name": "topic",
+          "type": "string",
+          "extract": "auto",
+          "pattern": null,
+          "validate": "size(value) > 2"
+        },
+        "accept": [
+          "text"
+        ],
+        "max_attempts": 2,
+        "save_as": "ctx.topic"
+      },
+      "save_topic": {
+        "edges": {
+          "confirmed": "tell_saved",
+          "failed": "done_repaired",
+          "unknown": "done_repaired"
+        },
+        "type": "ACT",
+        "title": "Save the follow-up",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "tool": "feedback.submit",
+        "input": {
+          "topic": "'REPAIR'",
+          "rating": 3,
+          "comment": "ctx.topic"
+        },
+        "idempotency_key": "ctx.account_id + ':follow-up'",
+        "requires_confirmation": false,
+        "correlate": null,
+        "save_as": "ctx.saved"
+      },
+      "tell_saved": {
+        "edges": {
+          "next": "done_repaired"
+        },
+        "type": "RESPOND",
+        "title": "Confirm the follow-up",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "saved"
+      },
+      "check_after_wait": {
+        "edges": {
+          "next": "route_late",
+          "error": "fail_lost"
+        },
+        "type": "FETCH",
+        "title": "Check the repair after the wait",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "status": {
+            "tool": "tickets.get",
+            "input": {
+              "account_id": "ctx.account_id",
+              "ticket_id": "ctx.repair.ticket_id"
+            },
+            "save_as": "ctx.repair_now",
+            "optional": false
+          }
+        },
+        "deadline": null
+      },
+      "route_late": {
+        "edges": {
+          "RESOLVED": "tell_done",
+          "default": "pause_then_wait"
+        },
+        "type": "BRANCH",
+        "title": "Repaired late?",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": "ctx.repair_now.status"
+      },
+      "pause_then_wait": {
+        "edges": {
+          "next": "wait_for_update"
+        },
+        "type": "WAIT_TIMER",
+        "title": "Pause 12 hours",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "duration": "12h"
+      },
+      "done_repaired": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": "Repaired",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "REPAIRED",
+        "output": {}
+      },
+      "done_not_ordered": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": "Repair not ordered",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "NOT_ORDERED",
+        "output": {}
+      },
+      "fail_no_account": {
+        "edges": {},
+        "type": "FAIL",
+        "title": "No account",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "reason": "'the customer gave no account ID'"
+      },
+      "fail_lost": {
+        "edges": {},
+        "type": "FAIL",
+        "title": "Repair status lost",
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "reason": "'the repair could not be looked up'"
+      }
+    },
+    "policies": {},
+    "responses": {
+      "ask_account": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "What is your account ID? It looks like AK-1001."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "ordered": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Your repair is ordered as {{ ctx.repair.ticket_id }}. I'll write whenever something changes."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "status_reply": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ ctx.repair.ticket_id }} is {{ ctx.repair_now.status | lower }}."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "no_status": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I can't look up the repair right now. I'll still write when it changes."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "engineer": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "An engineer is on the way. Follow along at {{ ctx.update.status_page }}."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "engineer_no_page": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "An engineer is on the way."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "started": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The engineer is working on the machine."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "fault": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The faulty part is found and is being replaced."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "testing": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The part is replaced. We are testing the GPU."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "repaired": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The GPU is repaired. You can start your jobs again."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "ask_follow_up": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Is there anything about this repair we should follow up?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "ask_topic": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "What should we look at?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "saved": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Noted. The team will read it."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {}
+  },
+  "layout": null
+}

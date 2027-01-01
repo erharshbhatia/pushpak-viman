@@ -1,0 +1,338 @@
+/* Value widgets, presets, plain errors. Kept apart from builder.css so parallel tasks
+   do not collide; uses the app's design tokens. */
+
+/* "Show formula" reveal and compact rule rows */
+.formula-reveal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+}
+.formula-reveal .formula-body {
+  flex: 1 1 100%;
+}
+.rule-summary .rule-toggle {
+  text-align: left;
+}
+
+.value-input,
+.duration-input,
+.idempotency-input {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.value-row {
+  display: flex;
+  gap: var(--space-1);
+  align-items: flex-start;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.value-mode {
+  flex: 0 0 auto;
+  max-width: 11em;
+  font-size: 12px;
+}
+
+.value-editor {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+
+.value-editor > input,
+.value-editor > select,
+.value-editor textarea,
+.value-editor .field-picker input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+textarea.value-text {
+  resize: vertical;
+  font: inherit;
+}
+
+.value-formula {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.map-row.value-map-row {
+  grid-template-columns: minmax(90px, 28%) 1fr auto;
+}
+
+.key-hint {
+  grid-column: 1 / -1;
+  margin-top: -2px;
+}
+
+.duration-echo::first-letter {
+  text-transform: uppercase;
+}
+
+.presets {
+  position: relative;
+}
+
+.presets-pop {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  top: 100%;
+  min-width: 260px;
+  max-width: 360px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  padding: var(--space-2);
+  /* A <dialog>: undo the browser's centring (right: 0, margin: auto) and text colour. */
+  right: auto;
+  margin: 0;
+  color: inherit;
+}
+
+.presets-pop ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.presets-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.presets-blank {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.presets-preview {
+  display: block;
+  font-size: 11px;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 2px 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--surface);
+}
+
+.reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+  flex-basis: 100%;
+}
+
+.reason-chips .chip {
+  padding: 1px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--surface);
+}
+
+.reason-chips .chip-on {
+  font-weight: 600;
+  outline: 2px solid var(--accent, currentColor);
+}
+
+.tags > input {
+  flex: 1 1 10em;
+  min-width: 8em;
+}
+
+.tags > .check {
+  flex-basis: 100%;
+}
+
+.budget button.selected {
+  font-weight: 600;
+  outline: 2px solid var(--accent, currentColor);
+}
+
+.confidence input[type="range"] {
+  flex: 1 1 10em;
+}
+
+.plain-sentence {
+  font-weight: 500;
+}
+
+/* Policy decision table: wide wrapping cells, typed then-cells, pinned Otherwise row. */
+.decision-table .then-cell {
+  min-width: 12em;
+}
+
+.decision-table td {
+  vertical-align: top;
+}
+
+.policy-cell {
+  display: flex;
+  gap: 2px;
+  align-items: flex-start;
+}
+
+.policy-cell .formula-toggle {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+}
+
+.policy-cell .formula-toggle[aria-pressed="true"] {
+  font-weight: 700;
+}
+
+.decision-otherwise td {
+  border-top: 2px solid var(--border);
+}
+
+.decision-otherwise .otherwise-label {
+  font-weight: 600;
+}
+
+/* The Helper mode, Text with fields and the COLLECT presets. */
+.value-helper,
+.value-helper-blanks,
+.value-template {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.value-helper-blank {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 12px;
+}
+
+.value-helper-blank > span:first-child,
+.value-helper-word {
+  min-width: 6em;
+  color: var(--muted);
+}
+
+.value-helper-nested {
+  border-left: 2px solid var(--border);
+  padding-left: var(--space-2);
+}
+
+.value-helper-preview,
+.collect-preset-note {
+  font-size: 11px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.collect-presets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+/* The value picker in the console look (inside the console's `.legacy-kit`). */
+/* --- The value picker (values/ValueInput, HelperEditor, FormulaReveal) ------------------------ */
+
+.legacy-kit .value-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.legacy-kit .value-mode:not([class*="rounded"]) {
+  flex: 0 1 150px;
+  max-width: 150px;
+  border-color: var(--color-border);
+  background-color: var(--color-subtle);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.legacy-kit .value-editor {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+
+/* A helper with parts (if … then … else, a number plus an amount) takes the whole width. */
+.legacy-kit
+  .value-row:has(.value-helper-blanks, .value-helper-ifelse, .value-helper-nested)
+  > .value-editor {
+  flex-basis: 100%;
+}
+
+.legacy-kit :is(.value-helper, .value-helper-nested, .value-helper-ifelse) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.legacy-kit .value-helper-blanks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--color-canvas);
+}
+
+.legacy-kit .value-helper-blank {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.legacy-kit .value-helper-word {
+  min-width: 84px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.legacy-kit .value-helper-preview,
+.legacy-kit .value-formula code,
+.legacy-kit .formula-body {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--color-text-tertiary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

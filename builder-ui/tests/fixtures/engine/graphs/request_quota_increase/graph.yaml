@@ -1,0 +1,165 @@
+# request_quota_increase@1: ask the capacity team for more GPUs. A handmade UI fixture.
+graph:
+  id: request_quota_increase
+  version: 1
+  kind: ROOT
+  title: Request a higher quota
+  description: Pick a GPU quota, ask for the new limit and the reason, and send the request
+  owner: capacity-team
+  connectors: [gpucloud]
+
+intents:
+  - id: QUOTA_INCREASE
+    description: Customer wants to run more GPUs than the account's quota allows
+    examples:
+      en: ["raise my GPU quota", "I need 16 more H100s", "quota exceeded when I start an instance",
+           "can we get a higher limit"]
+    buttons: [menu.quota]
+
+requires:
+  assurance: L1
+  channels: [WEB, CLI]
+
+params:
+  max_limit: 256
+  max_tries: 3
+
+context:
+  account:   {type: gpucloud.Account,       source: ENTERPRISE}
+  quotas:    {type: list<gpucloud.Quota>,   source: ENTERPRISE, freshness: NEAR}
+  quota:     {type: gpucloud.Quota,         source: CUSTOMER}
+  capacity:  {type: list<gpucloud.GpuCapacity>, source: ENTERPRISE, freshness: NEAR}
+  new_limit: {type: int,                    source: CUSTOMER}
+  reason:    {type: string,                 source: CUSTOMER}
+  request:   {type: gpucloud.QuotaIncrease, source: ENTERPRISE}
+
+entry: find_customer
+
+defaults:
+  prompt_ttl: 24h
+  on_prompt_expired: done_expired
+
+nodes:
+  find_customer:
+    type: SUBGRAPH
+    graph: find_account@1
+    input: {purpose: "'QUOTA'"}
+    save_as: ctx
+    edges: {FOUND: load_quotas, NOT_FOUND: done_no_account}
+
+  load_quotas:
+    type: FETCH
+    calls:
+      quotas:   {tool: quotas.list,   input: {account_id: ctx.account.account_id}, save_as: ctx.quotas}
+      capacity: {tool: capacity.list, input: {}, save_as: ctx.capacity, optional: true}
+    edges: {next: choose_quota, error: handoff_capacity}
+
+  choose_quota:
+    type: CHOOSE
+    prompt: choose_quota
+    options: ctx.quotas
+    option_id: "item.quota_id"
+    option_label: quota_option
+    save_as: ctx.quota
+    edges: {next: ask_limit}
+
+  ask_limit:
+    type: COLLECT
+    prompt: ask_limit
+    retry_prompts: {2: ask_limit_retry}
+    slot: {name: new_limit, type: int, extract: auto, validate: "value > ctx.quota.limit && value <= params.max_limit"}
+    max_attempts: params.max_tries
+    save_as: ctx.new_limit
+    edges: {next: ask_reason, exhausted: handoff_capacity}
+
+  ask_reason:
+    type: COLLECT
+    prompt: ask_reason
+    slot: {name: reason, type: string, extract: none, validate: "size(value) >= 10 && size(value) <= 500"}
+    max_attempts: 2
+    save_as: ctx.reason
+    edges: {next: confirm_request, exhausted: no_reason}
+
+  no_reason:
+    type: SET
+    set: {ctx.reason: "'not given'"}
+    edges: {next: confirm_request}
+
+  confirm_request:
+    type: CONFIRM
+    prompt: confirm_request
+    edges: {yes: send_request, no: change_limit}
+
+  change_limit:
+    type: CONFIRM
+    prompt: change_limit
+    edges: {yes: ask_limit, no: done_not_sent}
+
+  send_request:
+    type: ACT
+    tool: quotas.request_increase
+    input: {account_id: ctx.account.account_id, quota_id: ctx.quota.quota_id, requested_limit: ctx.new_limit, reason: ctx.reason}
+    idempotency_key: "ctx.quota.quota_id + ':' + string(ctx.new_limit) + ':' + traversal.id"
+    requires_confirmation: true
+    save_as: ctx.request
+    edges: {confirmed: tell_sent, failed: tell_not_sent, unknown: handoff_capacity}
+
+  tell_sent:
+    type: RESPOND
+    message: sent
+    edges: {next: done_sent}
+
+  tell_not_sent:
+    type: RESPOND
+    message: not_sent
+    edges: {next: done_not_sent}
+
+  handoff_capacity:
+    type: HANDOFF
+    queue: capacity_team
+    reason_codes: "['QUOTA_REQUEST_BY_HAND']"
+    summary: capacity_summary
+    customer_message: capacity_customer
+    sla: 4h
+    edges: {release: done_with_team, sla_breach: done_with_team}
+
+  done_sent:       {type: COMPLETE, outcome: SENT}
+  done_not_sent:   {type: COMPLETE, outcome: NOT_SENT}
+  done_with_team:  {type: COMPLETE, outcome: WITH_TEAM}
+  done_no_account: {type: COMPLETE, outcome: NO_ACCOUNT}
+  done_expired:    {type: COMPLETE, outcome: EXPIRED}
+
+responses:
+  choose_quota:
+    mode: TEMPLATE
+    text: {en: {default: "Which quota should be higher?"}}
+  quota_option:
+    mode: TEMPLATE
+    text: {en: {default: "{{ item.gpu_type }} in {{ item.region }}: {{ item.in_use }} of {{ item.limit }} in use"}}
+  ask_limit:
+    mode: TEMPLATE
+    text: {en: {default: "You may run {{ ctx.quota.limit }} GPUs of this type. How many do you need in total?"}}
+  ask_limit_retry:
+    mode: TEMPLATE
+    text: {en: {default: "Please give a number above {{ ctx.quota.limit }} and up to {{ params.max_limit }}."}}
+  ask_reason:
+    mode: TEMPLATE
+    text: {en: {default: "What are the extra GPUs for? One sentence is enough."}}
+  confirm_request:
+    mode: TEMPLATE
+    text: {en: {default: "I'll ask for {{ ctx.new_limit }} {{ ctx.quota.gpu_type }} GPUs in {{ ctx.quota.region }} instead of {{ ctx.quota.limit }}. Send it?"}}
+  change_limit:
+    mode: TEMPLATE
+    text: {en: {default: "Do you want to change the number?"}}
+  sent:
+    mode: TEMPLATE
+    text: {en: {default: "Request {{ ctx.request.request_id }} is with the capacity team ({{ ctx.request.status | lower }}). Your limit stays the same until they approve it."}}
+  not_sent:
+    mode: TEMPLATE
+    text: {en: {default: "The capacity system refused the request; most often one for this quota is already in review. Nothing new was sent."}}
+  capacity_customer:
+    mode: TEMPLATE
+    text: {en: {default: "The capacity team will take your request from here."}}
+  capacity_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Quota request by hand for {{ ctx.account.account_id }}{% if ctx.quota is defined %}, quota {{ ctx.quota.quota_id }}{% endif %}."}}

@@ -1,0 +1,493 @@
+{
+  "graph_id": "request_quota_increase",
+  "version": 1,
+  "kind": "ROOT",
+  "spec": {
+    "graph": {
+      "id": "request_quota_increase",
+      "version": 1,
+      "kind": "ROOT",
+      "title": "Request a higher quota",
+      "description": "Pick a GPU quota, ask for the new limit and the reason, and send the request",
+      "owner": "capacity-team",
+      "connectors": [
+        "gpucloud"
+      ]
+    },
+    "intents": [
+      {
+        "id": "QUOTA_INCREASE",
+        "description": "Customer wants to run more GPUs than the account's quota allows",
+        "examples": {
+          "en": [
+            "raise my GPU quota",
+            "I need 16 more H100s",
+            "quota exceeded when I start an instance",
+            "can we get a higher limit"
+          ]
+        },
+        "buttons": [
+          "menu.quota"
+        ]
+      }
+    ],
+    "interface": null,
+    "requires": {
+      "assurance": "L1",
+      "channels": [
+        "WEB",
+        "CLI"
+      ]
+    },
+    "params": {
+      "max_limit": 256,
+      "max_tries": 3
+    },
+    "types": {},
+    "context": {
+      "account": {
+        "type": "gpucloud.Account",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "quotas": {
+        "type": "list<gpucloud.Quota>",
+        "source": "ENTERPRISE",
+        "freshness": "NEAR",
+        "pii": false
+      },
+      "quota": {
+        "type": "gpucloud.Quota",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "capacity": {
+        "type": "list<gpucloud.GpuCapacity>",
+        "source": "ENTERPRISE",
+        "freshness": "NEAR",
+        "pii": false
+      },
+      "new_limit": {
+        "type": "int",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "reason": {
+        "type": "string",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "request": {
+        "type": "gpucloud.QuotaIncrease",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      }
+    },
+    "entry": "find_customer",
+    "defaults": {
+      "prompt_ttl": "24h",
+      "on_prompt_expired": "done_expired"
+    },
+    "nodes": {
+      "find_customer": {
+        "edges": {
+          "FOUND": "load_quotas",
+          "NOT_FOUND": "done_no_account"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "find_account@1",
+        "input": {
+          "purpose": "'QUOTA'"
+        },
+        "save_as": "ctx"
+      },
+      "load_quotas": {
+        "edges": {
+          "next": "choose_quota",
+          "error": "handoff_capacity"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "quotas": {
+            "tool": "quotas.list",
+            "input": {
+              "account_id": "ctx.account.account_id"
+            },
+            "save_as": "ctx.quotas",
+            "optional": false
+          },
+          "capacity": {
+            "tool": "capacity.list",
+            "input": {},
+            "save_as": "ctx.capacity",
+            "optional": true
+          }
+        },
+        "deadline": null
+      },
+      "choose_quota": {
+        "edges": {
+          "next": "ask_limit"
+        },
+        "type": "CHOOSE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "choose_quota",
+        "prompt_ttl": null,
+        "options": "ctx.quotas",
+        "option_id": "item.quota_id",
+        "option_label": "quota_option",
+        "extra_options": [],
+        "choices": null,
+        "choice_labels": null,
+        "first": null,
+        "save_as": "ctx.quota"
+      },
+      "ask_limit": {
+        "edges": {
+          "next": "ask_reason",
+          "exhausted": "handoff_capacity"
+        },
+        "type": "COLLECT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_limit",
+        "prompt_ttl": null,
+        "retry_prompts": {
+          "2": "ask_limit_retry"
+        },
+        "slot": {
+          "name": "new_limit",
+          "type": "int",
+          "extract": "auto",
+          "pattern": null,
+          "validate": "value > ctx.quota.limit && value <= params.max_limit"
+        },
+        "accept": [
+          "text"
+        ],
+        "max_attempts": "params.max_tries",
+        "save_as": "ctx.new_limit"
+      },
+      "ask_reason": {
+        "edges": {
+          "next": "confirm_request",
+          "exhausted": "no_reason"
+        },
+        "type": "COLLECT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_reason",
+        "prompt_ttl": null,
+        "retry_prompts": {},
+        "slot": {
+          "name": "reason",
+          "type": "string",
+          "extract": "none",
+          "pattern": null,
+          "validate": "size(value) >= 10 && size(value) <= 500"
+        },
+        "accept": [
+          "text"
+        ],
+        "max_attempts": 2,
+        "save_as": "ctx.reason"
+      },
+      "no_reason": {
+        "edges": {
+          "next": "confirm_request"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.reason": "'not given'"
+        }
+      },
+      "confirm_request": {
+        "edges": {
+          "yes": "send_request",
+          "no": "change_limit"
+        },
+        "type": "CONFIRM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "confirm_request",
+        "prompt_ttl": null
+      },
+      "change_limit": {
+        "edges": {
+          "yes": "ask_limit",
+          "no": "done_not_sent"
+        },
+        "type": "CONFIRM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "change_limit",
+        "prompt_ttl": null
+      },
+      "send_request": {
+        "edges": {
+          "confirmed": "tell_sent",
+          "failed": "tell_not_sent",
+          "unknown": "handoff_capacity"
+        },
+        "type": "ACT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "tool": "quotas.request_increase",
+        "input": {
+          "account_id": "ctx.account.account_id",
+          "quota_id": "ctx.quota.quota_id",
+          "requested_limit": "ctx.new_limit",
+          "reason": "ctx.reason"
+        },
+        "idempotency_key": "ctx.quota.quota_id + ':' + string(ctx.new_limit) + ':' + traversal.id",
+        "requires_confirmation": true,
+        "correlate": null,
+        "save_as": "ctx.request"
+      },
+      "tell_sent": {
+        "edges": {
+          "next": "done_sent"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "sent"
+      },
+      "tell_not_sent": {
+        "edges": {
+          "next": "done_not_sent"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "not_sent"
+      },
+      "handoff_capacity": {
+        "edges": {
+          "release": "done_with_team",
+          "sla_breach": "done_with_team"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "capacity_team",
+        "reason_codes": "['QUOTA_REQUEST_BY_HAND']",
+        "summary": "capacity_summary",
+        "customer_message": "capacity_customer",
+        "sla": "4h"
+      },
+      "done_sent": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "SENT",
+        "output": {}
+      },
+      "done_not_sent": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "NOT_SENT",
+        "output": {}
+      },
+      "done_with_team": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "WITH_TEAM",
+        "output": {}
+      },
+      "done_no_account": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "NO_ACCOUNT",
+        "output": {}
+      },
+      "done_expired": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "EXPIRED",
+        "output": {}
+      }
+    },
+    "policies": {},
+    "responses": {
+      "choose_quota": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Which quota should be higher?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "quota_option": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ item.gpu_type }} in {{ item.region }}: {{ item.in_use }} of {{ item.limit }} in use"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "ask_limit": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "You may run {{ ctx.quota.limit }} GPUs of this type. How many do you need in total?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "ask_limit_retry": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Please give a number above {{ ctx.quota.limit }} and up to {{ params.max_limit }}."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "ask_reason": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "What are the extra GPUs for? One sentence is enough."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "confirm_request": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I'll ask for {{ ctx.new_limit }} {{ ctx.quota.gpu_type }} GPUs in {{ ctx.quota.region }} instead of {{ ctx.quota.limit }}. Send it?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "change_limit": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Do you want to change the number?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "sent": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Request {{ ctx.request.request_id }} is with the capacity team ({{ ctx.request.status | lower }}). Your limit stays the same until they approve it."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "not_sent": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The capacity system refused the request; most often one for this quota is already in review. Nothing new was sent."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "capacity_customer": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The capacity team will take your request from here."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "capacity_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Quota request by hand for {{ ctx.account.account_id }}{% if ctx.quota is defined %}, quota {{ ctx.quota.quota_id }}{% endif %}."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {}
+  },
+  "layout": null
+}

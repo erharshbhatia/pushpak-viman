@@ -1,0 +1,218 @@
+# maintenance_wait@1: a wait with many statuses, a guard, a late check and a timer. A handmade UI
+# fixture for the canvas and reading tests; its steps have names and no layout.
+graph: {id: maintenance_wait, version: 1, kind: ROOT, title: Follow a hardware repair, connectors: [gpucloud, fixture]}
+
+intents:
+  - id: FOLLOW_REPAIR
+    description: Customer wants a broken GPU repaired and to hear how it goes
+    examples:
+      en: ["one of my GPUs is broken"]
+
+params:
+  repair_wait: 72h
+
+context:
+  account_id: {type: string,                    source: CUSTOMER}
+  repair:     {type: gpucloud.Ticket,           source: ENTERPRISE}
+  update:     {type: fixture.MaintenanceUpdate, source: ENTERPRISE}
+  repair_now: {type: gpucloud.Ticket,           source: ENTERPRISE, freshness: REALTIME}
+  account:    {type: gpucloud.Account,          source: ENTERPRISE}
+  topic:      {type: string,                    source: CUSTOMER}
+  saved:      {type: gpucloud.FeedbackSaved,    source: ENTERPRISE}
+
+entry: ask_account
+
+defaults: {prompt_ttl: 24h, on_prompt_expired: done_not_ordered}
+
+nodes:
+  ask_account:
+    type: COLLECT
+    title: Ask for the account
+    prompt: ask_account
+    slot: {name: account_id, type: string, extract: auto, validate: "size(value) == 9"}
+    accept: [text]
+    max_attempts: 3
+    save_as: ctx.account_id
+    edges: {next: order_repair, exhausted: fail_no_account}
+
+  order_repair:
+    type: ACT
+    title: Order the repair
+    tool: tickets.create
+    input:
+      account_id: ctx.account_id
+      category: "'HARDWARE'"
+      subject: "'GPU repair'"
+      details: "'Broken GPU reported in chat'"
+    idempotency_key: "ctx.account_id + ':repair:' + traversal.id"
+    correlate: {source: maintenance, key: "result.ticket_id"}
+    save_as: ctx.repair
+    edges: {confirmed: tell_ordered, failed: done_not_ordered, unknown: done_not_ordered}
+
+  tell_ordered:
+    type: INFORM
+    title: Tell the ticket number
+    message: ordered
+    edges: {next: wait_for_update}
+
+  wait_for_update:
+    type: WAIT_EVENT
+    title: Wait for a repair update
+    source: maintenance
+    key: ctx.repair.ticket_id
+    timeout: params.repair_wait
+    save_as: ctx.update
+    edges: {next: route_status, timeout: check_after_wait, turn: read_status}
+
+  read_status:
+    type: FETCH
+    title: Look up the repair
+    calls:
+      status: {tool: tickets.get, input: {account_id: ctx.account_id, ticket_id: ctx.repair.ticket_id}, save_as: ctx.repair_now}
+    edges: {next: tell_status, error: tell_no_status}
+
+  tell_status:
+    type: RESPOND
+    title: Reply with the status
+    message: status_reply
+    edges: {next: wait_for_update}
+
+  tell_no_status:
+    type: RESPOND
+    title: Status not available
+    message: no_status
+    edges: {next: wait_for_update}
+
+  route_status:
+    type: BRANCH
+    title: Split by status
+    switch: ctx.update.status
+    edges:
+      ENGINEER_ASSIGNED: tell_engineer
+      IN_PROGRESS: tell_started
+      FAULT_FOUND: tell_fault
+      TESTING: tell_testing
+      DONE: tell_done
+      default: wait_for_update
+
+  tell_engineer:
+    type: INFORM
+    title: Tell engineer assigned
+    message: engineer
+    guard: "has(ctx.update.status_page)"
+    edges: {next: wait_for_update, skip: tell_engineer_no_page}
+
+  tell_engineer_no_page:
+    type: INFORM
+    title: Tell engineer (no status page)
+    message: engineer_no_page
+    edges: {next: wait_for_update}
+
+  tell_started:
+    type: INFORM
+    title: Tell work started
+    message: started
+    edges: {next: wait_for_update}
+
+  tell_fault:
+    type: INFORM
+    title: Tell fault found
+    message: fault
+    edges: {next: wait_for_update}
+
+  tell_testing:
+    type: INFORM
+    title: Tell testing
+    message: testing
+    edges: {next: wait_for_update}
+
+  tell_done:
+    type: INFORM
+    title: Tell repaired
+    message: repaired
+    edges: {next: check_plan}
+
+  check_plan:
+    type: FETCH
+    title: Check the support plan
+    calls:
+      account: {tool: accounts.find, input: {identifier: ctx.account_id}, save_as: ctx.account}
+    edges: {next: route_plan, error: done_repaired, business_error.NOT_FOUND: ask_follow_up}
+
+  route_plan:
+    type: BRANCH
+    title: Enterprise plan?
+    edges:
+      next:
+        - {when: "ctx.account.plan == 'ENTERPRISE'", to: done_repaired}
+        - {to: ask_follow_up}
+
+  ask_follow_up:
+    type: CONFIRM
+    title: Offer a follow-up
+    prompt: ask_follow_up
+    edges: {yes: ask_topic, no: done_repaired}
+
+  ask_topic:
+    type: COLLECT
+    title: Ask what to follow up
+    prompt: ask_topic
+    slot: {name: topic, type: string, extract: auto, validate: "size(value) > 2"}
+    accept: [text]
+    max_attempts: 2
+    save_as: ctx.topic
+    edges: {next: save_topic, exhausted: done_repaired}
+
+  save_topic:
+    type: ACT
+    title: Save the follow-up
+    tool: feedback.submit
+    input: {topic: "'REPAIR'", rating: 3, comment: ctx.topic}
+    idempotency_key: "ctx.account_id + ':follow-up'"
+    save_as: ctx.saved
+    edges: {confirmed: tell_saved, failed: done_repaired, unknown: done_repaired}
+
+  tell_saved:
+    type: RESPOND
+    title: Confirm the follow-up
+    message: saved
+    edges: {next: done_repaired}
+
+  check_after_wait:
+    type: FETCH
+    title: Check the repair after the wait
+    calls:
+      status: {tool: tickets.get, input: {account_id: ctx.account_id, ticket_id: ctx.repair.ticket_id}, save_as: ctx.repair_now}
+    edges: {next: route_late, error: fail_lost}
+
+  route_late:
+    type: BRANCH
+    title: Repaired late?
+    switch: ctx.repair_now.status
+    edges: {RESOLVED: tell_done, default: pause_then_wait}
+
+  pause_then_wait:
+    type: WAIT_TIMER
+    title: Pause 12 hours
+    duration: 12h
+    edges: {next: wait_for_update}
+
+  done_repaired:    {type: COMPLETE, title: Repaired, outcome: REPAIRED}
+  done_not_ordered: {type: COMPLETE, title: Repair not ordered, outcome: NOT_ORDERED}
+  fail_no_account:  {type: FAIL, title: No account, reason: "'the customer gave no account ID'"}
+  fail_lost:        {type: FAIL, title: Repair status lost, reason: "'the repair could not be looked up'"}
+
+responses:
+  ask_account:      {mode: TEMPLATE, text: {en: {default: "What is your account ID? It looks like AK-1001."}}}
+  ordered:          {mode: TEMPLATE, text: {en: {default: "Your repair is ordered as {{ ctx.repair.ticket_id }}. I'll write whenever something changes."}}}
+  status_reply:     {mode: TEMPLATE, text: {en: {default: "{{ ctx.repair.ticket_id }} is {{ ctx.repair_now.status | lower }}."}}}
+  no_status:        {mode: TEMPLATE, text: {en: {default: "I can't look up the repair right now. I'll still write when it changes."}}}
+  engineer:         {mode: TEMPLATE, text: {en: {default: "An engineer is on the way. Follow along at {{ ctx.update.status_page }}."}}}
+  engineer_no_page: {mode: TEMPLATE, text: {en: {default: "An engineer is on the way."}}}
+  started:          {mode: TEMPLATE, text: {en: {default: "The engineer is working on the machine."}}}
+  fault:            {mode: TEMPLATE, text: {en: {default: "The faulty part is found and is being replaced."}}}
+  testing:          {mode: TEMPLATE, text: {en: {default: "The part is replaced. We are testing the GPU."}}}
+  repaired:         {mode: TEMPLATE, text: {en: {default: "The GPU is repaired. You can start your jobs again."}}}
+  ask_follow_up:    {mode: TEMPLATE, text: {en: {default: "Is there anything about this repair we should follow up?"}}}
+  ask_topic:        {mode: TEMPLATE, text: {en: {default: "What should we look at?"}}}
+  saved:            {mode: TEMPLATE, text: {en: {default: "Noted. The team will read it."}}}

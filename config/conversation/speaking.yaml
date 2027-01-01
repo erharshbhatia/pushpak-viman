@@ -1,0 +1,93 @@
+# How a finished reply is said in the customer's language (English, Hindi or Bengali), for
+# Akasha Compute support (fictional). Used when RE_CONVERSATION__SPEAKING__ENABLED=true. The
+# fixed rules are in the engine; this file only holds this business's wording.
+#
+# Raise `version` whenever `keep_latin`, `keep_latin_chat` or `style` changes: it is part of the
+# prompt reference and of the memo of accepted wording.
+version: 1
+
+# Words people working with GPUs say in English inside a Hindi or Bengali sentence. They stay in
+# Latin letters on a call and in replies typed in Latin letters. Keep the list short.
+keep_latin:
+  - Akasha Compute
+  - GPU
+  - instance
+  - account ID
+  - ticket
+  - restart
+  - quota
+  - region
+  - Xid
+  - ECC
+  - email
+  - online
+  - keypad
+
+# In a chat reply in the language's own script only names and abbreviations stay in Latin
+# letters; every other borrowed word is written in that script.
+keep_latin_chat:
+  - Akasha Compute
+  - GPU
+  - ID
+  - Xid
+  - ECC
+  - NVIDIA
+  - CUDA
+
+# Tone and wording only. Nothing here may add or drop content: this step restates a reply.
+style:
+  voice:
+    - "Sound like a calm engineer on a support call who explains things simply, not like a recording."
+    - "Use everyday spoken Bengali and everyday spoken Hindi, never the bookish form."
+    - "Keep the listed technical words in English and say the rest of the sentence in the language."
+    - "Address the caller as \"আপনি\" in Bengali and \"आप\" in Hindi, with no title such as sir or madam."
+    - "Never guess the caller's gender: use a form that fits everyone."
+    - "Use short sentences that are easy to follow by ear. Add no fillers, thanks or apologies that the text does not have."
+    - "An option label is what the caller will say, so keep it short and natural to say."
+  chat:
+    - "Polite, plain and friendly, the way a colleague writes to someone they do not know yet."
+    - "Use everyday Bengali and everyday Hindi. Avoid bookish words, and avoid English where a common word of the language exists."
+    - "Write a borrowed word in the script of the language and spell it the same way every time; only the listed names and abbreviations stay in Latin letters."
+    - "Address the customer as \"আপনি\" in Bengali and \"आप\" in Hindi, in a form that fits everyone."
+    - "Leave out \"a\" and \"an\": these languages have no such word."
+    - "Write an amount exactly as the text gives it, with no second word for the currency."
+    - "An option label is what the customer picks: a few words, no full stop."
+  # A reply in Bengali or Hindi typed in Latin letters: examples in another script would pull
+  # that script into the answer, so there are none here.
+  chat_latin:
+    - "Polite, plain and friendly, the way people type Bengali or Hindi in Latin letters."
+    - "The sentence is Bengali or Hindi, never an English one: verbs, joining words and ordinary words are in the language, and only the listed words, names and codes are English."
+    - "Use the common simple spellings, and no letter of another script anywhere."
+    - "Address the customer as \"apni\" in Bengali and \"aap\" in Hindi, in a form that fits everyone."
+    - "Write an amount exactly as the text gives it, with no second word for the currency."
+    - "An option label is what the customer picks: a few words, no full stop."
+
+# On a call, a run of at least this many digits is read out digit by digit.
+identifier_min_digits: 7
+
+# The spoken menu. Code fills in the keys, so a key always picks the option it was read with.
+menu:
+  en:
+    lead: "Say or press "
+    item: "{key} for {label}"
+    more: "Or say "
+    separator: ", "
+    stop: "."
+    keypad_hint: "You can say it, or type it on your keypad."
+    choose: "Please choose one."
+  bn:
+    lead: ""
+    item: "{label}-এর জন্য {key} টিপুন"
+    more: "অথবা বলুন, "
+    separator: ", "
+    stop: "।"
+    keypad_hint: "মুখে বলতে পারেন, অথবা keypad-এ টিপতে পারেন।"
+    choose: "যেকোনো একটা বেছে নিন।"
+  hi:
+    lead: ""
+    item: "{label} के लिए {key} दबाएँ"
+    more: "या बोलिए, "
+    separator: ", "
+    stop: "।"
+    keypad_hint: "आप बोल सकते हैं, या keypad पर दबा सकते हैं।"
+    choose: "कृपया कोई एक चुनिए।"

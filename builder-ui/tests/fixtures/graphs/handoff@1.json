@@ -1,0 +1,170 @@
+{
+  "graph_id": "handoff",
+  "version": 1,
+  "kind": "SUBGRAPH",
+  "spec": {
+    "graph": {
+      "id": "handoff",
+      "version": 1,
+      "kind": "SUBGRAPH",
+      "title": "Talk to an engineer",
+      "description": "Offer to keep helping once, then bring in a support engineer",
+      "owner": "support-desk",
+      "connectors": []
+    },
+    "intents": null,
+    "interface": {
+      "inputs": {
+        "topic": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "outputs": {},
+      "outcomes": [
+        "STAYED",
+        "WITH_ENGINEER"
+      ]
+    },
+    "requires": null,
+    "params": {},
+    "types": {},
+    "context": {},
+    "entry": "ask_engineer",
+    "defaults": null,
+    "nodes": {
+      "ask_engineer": {
+        "edges": {
+          "yes": "bring_engineer",
+          "no": "tell_stay",
+          "timeout": "done_stayed"
+        },
+        "type": "CONFIRM",
+        "title": null,
+        "description": "Asked once; no answer in a day means the customer stays with the assistant",
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_engineer",
+        "prompt_ttl": "24h"
+      },
+      "tell_stay": {
+        "edges": {
+          "next": "done_stayed"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "stay"
+      },
+      "bring_engineer": {
+        "edges": {
+          "release": "done_with_engineer",
+          "sla_breach": "tell_delay"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "support_desk",
+        "reason_codes": "['ASKED_FOR_ENGINEER']",
+        "summary": "engineer_summary",
+        "customer_message": "engineer_coming",
+        "sla": "15m"
+      },
+      "tell_delay": {
+        "edges": {
+          "next": "done_with_engineer"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "engineer_delayed"
+      },
+      "done_stayed": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "STAYED",
+        "output": {}
+      },
+      "done_with_engineer": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "WITH_ENGINEER",
+        "output": {}
+      }
+    },
+    "policies": {},
+    "responses": {
+      "ask_engineer": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I can check an instance, restart it or look up your usage right here. Would you rather talk to an engineer?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "stay": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Good. What can I look at for you?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "engineer_coming": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "An engineer is joining this chat. Please keep it open."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "engineer_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The customer wants an engineer{% if input.topic is defined %} for {{ input.topic }}{% endif %}."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "engineer_delayed": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "All engineers are busy. You keep your place, and one will answer here."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {}
+  },
+  "layout": null
+}

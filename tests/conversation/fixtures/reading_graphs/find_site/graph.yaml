@@ -1,0 +1,14 @@
+# Reading-test catalog: only the intent and the title are read; the nodes just make it load.
+graph: {id: find_site, version: 1, kind: ROOT, title: Find a data centre}
+intents:
+  - id: FIND_SITE
+    description: Customer wants to know where a data centre they can visit is, such as the nearest one or its address
+    examples:
+      en: ["which data centre is closest to me", "address of the data centre I can visit"]
+requires: {channels: [CLI]}
+entry: say
+nodes:
+  say: {type: RESPOND, message: said, edges: {next: done}}
+  done: {type: COMPLETE, outcome: SHOWN}
+responses:
+  said: {mode: TEMPLATE, text: {en: {default: "The nearest site is in the harbour district."}}}

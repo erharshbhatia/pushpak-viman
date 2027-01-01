@@ -1,0 +1,25 @@
+# Rule fixture: v009_no_idempotency_key
+graph: {id: main, version: 1, kind: ROOT, title: v009_no_idempotency_key}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  lock: {type: engine.Counter, source: COMPUTED}
+entry: ask
+nodes:
+  ask:
+    type: CONFIRM
+    prompt: ask
+    edges: {yes: reset, no: done}
+  reset:
+    type: ACT
+    tool: engine.counter.reset
+    input: {namespace: "'n'", subject: "'s'"}
+    save_as: ctx.lock
+    edges: {confirmed: done, failed: done, unknown: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}

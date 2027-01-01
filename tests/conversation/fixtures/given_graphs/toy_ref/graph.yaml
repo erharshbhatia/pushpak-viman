@@ -1,0 +1,56 @@
+# Given-values test graph: collects a reference and a free-text note the customer
+# types, then shows them. Test-only names; no tenant concept.
+graph: {id: toy_ref, version: 1, kind: ROOT, title: Toy reference}
+intents:
+  - id: TOY_REF
+    description: Customer wants the details of a reference
+    examples: {en: ["show my reference"]}
+    buttons: [menu.toy_ref]
+requires: {channels: [CLI]}
+context:
+  ref: {type: string, source: CUSTOMER, pii: true}
+  plain_ref: {type: string, source: CUSTOMER}
+  note: {type: string, source: CUSTOMER}
+  otp: {type: string, source: CUSTOMER}
+entry: ask_ref
+defaults: {prompt_ttl: 1h, on_prompt_expired: done}
+nodes:
+  ask_ref:
+    type: COLLECT
+    prompt: ask_ref
+    slot: {name: ref, type: string, validate: "value.matches('^[0-9]{2}/[0-9]{5}/[0-9]{2}$')"}
+    max_attempts: 2
+    save_as: ctx.ref
+    edges: {next: ask_plain, exhausted: done}
+  ask_plain:
+    type: COLLECT
+    prompt: ask_plain
+    slot: {name: plain_ref, type: string}
+    max_attempts: 2
+    save_as: ctx.plain_ref
+    edges: {next: ask_note, exhausted: done}
+  ask_note:
+    type: COLLECT
+    prompt: ask_note
+    slot: {name: note, type: string}
+    max_attempts: 2
+    save_as: ctx.note
+    edges: {next: ask_otp, exhausted: done}
+  ask_otp:
+    type: COLLECT
+    prompt: ask_otp
+    slot: {name: otp, type: string}
+    max_attempts: 2
+    save_as: ctx.otp
+    edges: {next: shown, exhausted: done}
+  shown:
+    type: RESPOND
+    message: shown
+    edges: {next: done}
+  done: {type: COMPLETE, outcome: SHOWN}
+responses:
+  ask_ref: {mode: TEMPLATE, text: {en: {default: "Which application reference?"}}}
+  ask_plain: {mode: TEMPLATE, text: {en: {default: "Which ticket number?"}}}
+  ask_note: {mode: TEMPLATE, text: {en: {default: "Anything to add?"}}}
+  ask_otp: {mode: TEMPLATE, text: {en: {default: "The code we sent?"}}}
+  shown: {mode: TEMPLATE, text: {en: {default: "Reference shown."}}}

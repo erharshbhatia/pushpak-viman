@@ -1,0 +1,64 @@
+id: multi_instance
+summary: Two instances, one of them stuck after a program error
+description: >-
+  The customer must say which instance they mean. gpu-ara-02 hangs after Xid 31, which a restart clears. A ticket is already open.
+covers:
+  intents: [DIAGNOSE_GPU_ISSUE, RESTART_INSTANCE, USAGE_AND_COST]
+  tools:
+    - accounts.find
+    - instances.list
+    - instances.get_health
+    - instances.restart
+    - billing.get_usage_summary
+    - tickets.get
+customers:
+  - account:
+      account_id: AK-1006
+      company: Aravalli Research
+      contact_name: Kabir Singh
+      email: kabir.singh@example.com
+      phone: "5550100006"
+      plan: BUSINESS
+    instances:
+      - instance_id: gpu-ara-01
+        name: batch-inference
+        gpu_type: L40S
+        region: mumbai-1
+        status: RUNNING
+        gpus:
+          - {index: 0, utilisation_pct: 55, memory_used_pct: 48, temperature_c: 58, thermal_throttling: false, ecc_corrected: 0, ecc_uncorrected: 0}
+      - instance_id: gpu-ara-02
+        name: llm-finetune
+        gpu_type: A100
+        region: mumbai-1
+        status: DEGRADED
+        gpus:
+          - {index: 0, utilisation_pct: 0, memory_used_pct: 92, temperature_c: 51, thermal_throttling: false, ecc_corrected: 1, ecc_uncorrected: 0}
+        xid_errors:
+          - {code: 31, gpu_index: 0, meaning: "Invalid memory access by a program", minutes_ago: 20}
+        events:
+          - {severity: WARNING, kind: DRIVER_ERROR, message: "Xid 31 on GPU 0.", minutes_ago: 20}
+        restart_clears_errors: true
+    usage:
+      CURRENT_MONTH:
+        idle_gpu_hours: "85.0"
+        lines:
+          - {gpu_type: L40S, gpu_hours: "210.0", hourly_rate: "80.00"}
+          - {gpu_type: A100, gpu_hours: "330.0", hourly_rate: "140.00"}
+      LAST_MONTH:
+        idle_gpu_hours: "120.0"
+        lines:
+          - {gpu_type: L40S, gpu_hours: "400.0", hourly_rate: "80.00"}
+          - {gpu_type: A100, gpu_hours: "610.0", hourly_rate: "140.00"}
+    quotas:
+      - {quota_id: l40s-mumbai-1, gpu_type: L40S, region: mumbai-1, limit: 4, in_use: 1}
+      - {quota_id: a100-mumbai-1, gpu_type: A100, region: mumbai-1, limit: 2, in_use: 1}
+    tickets:
+      - ticket_id: TCK-900001
+        instance_id: gpu-ara-01
+        category: PERFORMANCE
+        priority: NORMAL
+        subject: Slow data loading
+        status: IN_PROGRESS
+        last_update: The storage team is checking the volume throughput.
+        minutes_ago: 1500

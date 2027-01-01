@@ -1,0 +1,85 @@
+# What the conversation manager says itself, for Akasha Compute (a fictional GPU cloud): the
+# menu, clarifications, its own yes/no questions and the lines around a waiting request.
+# Workflow replies are not here; they come from the graphs.
+#
+# Rules for these lines:
+# - None states an outcome ("done", "restarted"): only a confirmed tool result may.
+# - None names a workflow by its title. The `*_about` lines name a request by the `about`
+#   phrase its intent declares ({about}).
+# - They are the plain wording. When a model words a line, code checks it and falls back here.
+# Placeholders: {name}, {reason} (a wait's customer-safe reason), {value}, {about}, {label},
+# {language}.
+language: en
+
+# Greetings
+greeting: "Hello, welcome to Akasha Compute support!"
+greeting_named: "Hello {name}, welcome to Akasha Compute support!"
+greeting_business: "Hello, welcome to Akasha Compute support!"
+greeting_back: "Hello!"
+
+# The menu
+menu: "Here are the things I can do for you:"
+menu_empty: "What can I do for you today?"
+menu_unclear: "Sorry, I didn't follow that. These are the things I can do for you:"
+menu_unclear_again: "I still can't tell what you need. Please choose one of these:"
+menu_again: "You can choose from these topics:"
+menu_more: "Do you need anything else? I can also do the following:"
+menu_greeting: "Hello! What can I do for you today? You can choose one of these:"
+menu_instead: "What would you like to do instead? You can choose one of these:"
+menu_person: "If you would rather talk to a person, just say so."
+
+# Closing, help and clarification
+closing: "All right. Write here any time you need something."
+help: "Here are the things I can do for you:"
+clarify: "Which of these do you mean?"
+starting: "Of course, let me help you with that."
+back_to: "Let's go back to what we were doing."
+
+# Around a request in progress
+waiting_status: "We are still working on this ({reason}). You will get an update here when something changes."
+cancelled: "That's fine."
+placed_confirm: "I noticed you said \"{value}\". Is that the one to use?"
+cannot_cancel: "This has already begun and can't be changed any more. You will get an update here."
+stale_button: "You can't choose that option any more."
+agent_owned: "A support engineer is handling this chat and will answer you here."
+
+# A request waiting for a person: nobody is said to be on it before they are
+with_team: "Our support engineers have your request and will answer here once one of them takes it. Until then, I can help with other things."
+with_team_person: "Our support engineers already have your request, and one of them will answer here after taking it. Until then, I can help with other things."
+with_team_stop: "Our support engineers have your request, so I can't change it from here. I have sent them your message. Until then, I can help with other things."
+person_unavailable: "Nobody is free to take this right now, but you can carry on with me."
+
+# Things that cannot be done
+cannot_help: "Sorry, that is not something I can do here."
+not_understood: "Sorry, I had trouble reading that message."
+emergency_label: "This is an emergency"
+
+# Several requests in one chat
+repeat_open: "This request is already open. Do you want to go on with it?"
+next_paused: "Do you want to go back to your earlier request?"
+next_queued: "You had another request earlier. Do you want to start on it now?"
+noted: "Got it. That comes next, after this one."
+already_noted: "I have that down already. It comes next, after this one."
+noted_about: "Got it. We'll get to {about} after this one."
+already_noted_about: "I have {about} down already. We'll get to it after this one."
+next_paused_about: "Do you want to go back to {about} now?"
+next_queued_about: "Earlier you also mentioned {about}. Do you want to start on it now?"
+hand_over: "Let's move on to your other request."
+hand_over_about: "Let's move on to {about}."
+starting_also: "Of course. Let's start with this, and then get to your other requests."
+starting_also_about: "Of course. Let's start with this, and then get to {about}."
+more_later: "After these, you can bring up anything else you need."
+still_needed: "We're in the middle of that already. Please answer this question so that we can continue."
+answer_needed: "Please answer this question first so that we can continue."
+
+# Buttons and endings
+yes_label: "Yes"
+no_label: "No"
+failed: "Sorry, I wasn't able to complete that."
+idle_ended: "I'm here whenever you need me. Just write a message."
+apology: "Sorry, we had a problem with that message. Could you send it once more?"
+confirm_by_button: "Please tap Yes below to continue, or No to stop."
+language_changed: "From now on I'll reply in {language}."
+language_unsupported: "I speak English, Hindi and Bengali. Which one would you like?"
+given_confirm: "Earlier you told me {label}. Is it all right to use it here?"
+changed: "All right, we'll use that one."

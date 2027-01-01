@@ -1,0 +1,63 @@
+# Tests of find_account@1. A handmade UI fixture, run by the browser suite; a message with a `model` reading needs no Gemini.
+# Run through the workflows that use this part.
+scenarios:
+  - id: F1
+    title: The contact is known; one tap confirms
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "how many GPU hours did I use", model: {act: NEW_INTENT, intent: USAGE_AND_COST}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_period}
+    assert:
+      visited: [find_account/look_up_contact, find_account/list_matches, find_account/route_matches, find_account/confirm_account, find_account/use_match, find_account/remember_customer, find_account/found]
+      tool_calls: {accounts.find: 1, engine.contact.link_customer: 1}
+
+  - id: F2
+    title: Another account by its ID
+    fixture: multi_instance
+    contact: {channel: CLI, mobile: "5550100006"}
+    script:
+      - user: {text: "show my usage", model: {act: NEW_INTENT, intent: USAGE_AND_COST}}
+      - expect: {cursor: find_account/confirm_account}
+      - user: {button: "no"}
+      - expect: {cursor: find_account/ask_id}
+      - user: {text: "AK-1006", model: {act: ANSWER}}
+      - expect: {cursor: ask_period, ctx: {account.account_id: "AK-1006"}}
+    assert:
+      visited: [find_account/confirm_account, find_account/ask_id, find_account/check_id, find_account/found]
+      tool_calls: {accounts.find: 2}
+
+  - id: F3
+    title: A screenshot instead of the ID
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "show my usage", model: {act: NEW_INTENT, intent: USAGE_AND_COST}}
+      - expect: {cursor: find_account/confirm_account}
+      - user: {button: "no"}
+      - expect: {cursor: find_account/ask_id}
+      - user: {attachment: dashboard.png}
+      - expect: {cursor: ask_period}
+    assert:
+      visited: [find_account/ask_id, find_account/read_screenshot, find_account/use_screenshot, find_account/check_id]
+
+  - id: F4
+    title: Three wrong IDs bring in the support desk
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "show my usage", model: {act: NEW_INTENT, intent: USAGE_AND_COST}}
+      - expect: {cursor: find_account/confirm_account}
+      - user: {button: "no"}
+      - expect: {cursor: find_account/ask_id}
+      - user: {text: "AK-9991", model: {act: ANSWER}}
+      - expect: {cursor: find_account/ask_id}
+      - user: {text: "AK-9992", model: {act: ANSWER}}
+      - expect: {cursor: find_account/ask_id}
+      - user: {text: "AK-9993", model: {act: ANSWER}}
+      - expect: {status: WAITING_HUMAN, cursor: find_account/handoff_unknown}
+    assert:
+      visited: [find_account/ask_id, find_account/check_id, find_account/handoff_unknown]
+      tool_calls: {accounts.find: 4}

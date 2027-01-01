@@ -1,0 +1,16 @@
+# Two-lanes test graph: answers and ends, asking nothing.
+# Test-only names; no tenant concept.
+graph: {id: toy_hours, version: 1, kind: ROOT, title: Toy hours}
+intents:
+  - id: TOY_HOURS
+    description: Customer wants to know the opening hours
+    examples: {en: ["when are you open"]}
+    buttons: [menu.toy_hours]
+requires: {channels: [CLI]}
+defaults: {prompt_ttl: 1h, on_prompt_expired: done}
+entry: tell
+nodes:
+  tell: {type: RESPOND, message: hours, edges: {next: done}}
+  done: {type: COMPLETE, outcome: TOLD}
+responses:
+  hours: {mode: TEMPLATE, text: {en: {default: "We are open 9 to 5."}}}

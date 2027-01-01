@@ -1,0 +1,479 @@
+{
+  "graph_id": "usage_and_cost",
+  "version": 1,
+  "kind": "ROOT",
+  "spec": {
+    "graph": {
+      "id": "usage_and_cost",
+      "version": 1,
+      "kind": "ROOT",
+      "title": "Usage and cost",
+      "description": "Show what the account used and what it cost, and pass questions to billing",
+      "owner": "billing-support",
+      "connectors": [
+        "gpucloud"
+      ]
+    },
+    "intents": [
+      {
+        "id": "USAGE_AND_COST",
+        "description": "Customer wants to see GPU usage, spending or cost for this month or last month",
+        "examples": {
+          "en": [
+            "How much have I spent this month?",
+            "Show my GPU usage",
+            "What was my cost last month?",
+            "How many GPU hours did we use?",
+            "Why is my spend so high?",
+            "Cost breakdown by GPU type",
+            "Am I paying for idle GPUs?",
+            "What does my usage look like?",
+            "Give me last month's usage summary",
+            "How much do I owe so far?"
+          ],
+          "hi": [
+            "इस महीने कितना खर्च हुआ?",
+            "मेरा GPU इस्तेमाल दिखाओ",
+            "is mahine kitna kharcha hua",
+            "pichhle mahine ka cost batao",
+            "GPU usage dikhao",
+            "itna zyada kharcha kyun aaya"
+          ],
+          "bn": [
+            "এই মাসে কত খরচ হয়েছে?",
+            "আমার GPU ব্যবহার দেখান",
+            "ei mase koto khoroch holo",
+            "goto maser cost bolun",
+            "GPU usage dekhan",
+            "eto khoroch keno hocche"
+          ]
+        },
+        "buttons": [
+          "menu.usage_and_cost"
+        ],
+        "menu_label": {
+          "en": "Usage and cost",
+          "hi": "इस्तेमाल और खर्च",
+          "bn": "ব্যবহার ও খরচ"
+        },
+        "about": "your usage and cost"
+      }
+    ],
+    "interface": null,
+    "requires": {
+      "assurance": null,
+      "channels": [
+        "WEB",
+        "WHATSAPP",
+        "CLI"
+      ]
+    },
+    "params": {},
+    "types": {},
+    "context": {
+      "named_account": {
+        "type": "string",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": true
+      },
+      "account": {
+        "type": "gpucloud.Account",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "period": {
+        "type": "enum[CURRENT_MONTH, LAST_MONTH]",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "usage": {
+        "type": "gpucloud.UsageSummary",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      }
+    },
+    "entry": "identify",
+    "defaults": {
+      "prompt_ttl": "24h",
+      "on_prompt_expired": "expired",
+      "on_human_request": "talk_to_person"
+    },
+    "nodes": {
+      "identify": {
+        "edges": {
+          "IDENTIFIED": "ask_period",
+          "NOT_IDENTIFIED": "talk_to_person"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "identify_account@1",
+        "input": {
+          "named_account": "ctx.named_account"
+        },
+        "save_as": "ctx"
+      },
+      "ask_period": {
+        "edges": {
+          "next": "get_usage"
+        },
+        "type": "CHOOSE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_period",
+        "prompt_ttl": null,
+        "options": null,
+        "option_id": null,
+        "option_label": null,
+        "extra_options": [],
+        "choices": [
+          "CURRENT_MONTH",
+          "LAST_MONTH"
+        ],
+        "choice_labels": "period_label",
+        "first": null,
+        "save_as": "ctx.period"
+      },
+      "get_usage": {
+        "edges": {
+          "next": "route_by_usage",
+          "error": "hand_to_billing_unread"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "usage": {
+            "tool": "billing.get_usage_summary",
+            "input": {
+              "account_id": "ctx.account.account_id",
+              "period": "ctx.period"
+            },
+            "save_as": "ctx.usage",
+            "optional": false
+          }
+        },
+        "deadline": "5s"
+      },
+      "route_by_usage": {
+        "edges": {
+          "next": [
+            {
+              "when": "count(ctx.usage.lines) == 0",
+              "to": "tell_no_usage"
+            },
+            {
+              "when": null,
+              "to": "tell_usage"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "tell_usage": {
+        "edges": {
+          "next": "ask_question"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "usage"
+      },
+      "ask_question": {
+        "edges": {
+          "yes": "hand_to_billing",
+          "no": "shown"
+        },
+        "type": "CONFIRM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_question",
+        "prompt_ttl": null
+      },
+      "hand_to_billing": {
+        "edges": {
+          "release": "handed_off",
+          "sla_breach": "tell_delay"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "billing_support",
+        "reason_codes": "['COST_QUESTION']",
+        "summary": "billing_summary",
+        "customer_message": "billing_has_it",
+        "sla": "1h"
+      },
+      "hand_to_billing_unread": {
+        "edges": {
+          "release": "handed_off",
+          "sla_breach": "tell_delay"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "billing_support",
+        "reason_codes": "['USAGE_NOT_AVAILABLE']",
+        "summary": "billing_summary_unread",
+        "customer_message": "billing_has_it_unread",
+        "sla": "1h"
+      },
+      "talk_to_person": {
+        "edges": {
+          "HANDED_OFF": "handed_off"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "handoff@1",
+        "input": {
+          "topic": "'Usage and cost'"
+        },
+        "save_as": null
+      },
+      "tell_no_usage": {
+        "edges": {
+          "next": "shown"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "no_usage"
+      },
+      "tell_delay": {
+        "edges": {
+          "next": "handed_off"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "delay"
+      },
+      "shown": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "SHOWN",
+        "output": {}
+      },
+      "handed_off": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "HANDED_OFF",
+        "output": {}
+      },
+      "expired": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "EXPIRED",
+        "output": {}
+      }
+    },
+    "policies": {},
+    "responses": {
+      "ask_period": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Which month would you like to see?"
+          },
+          "hi": {
+            "default": "आप कौन सा महीना देखना चाहते हैं?"
+          },
+          "bn": {
+            "default": "কোন মাসেরটা দেখতে চান?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "period_label": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ {'CURRENT_MONTH': 'This month', 'LAST_MONTH': 'Last month'}[item] }}"
+          },
+          "hi": {
+            "default": "{{ {'CURRENT_MONTH': 'यह महीना', 'LAST_MONTH': 'पिछला महीना'}[item] }}"
+          },
+          "bn": {
+            "default": "{{ {'CURRENT_MONTH': 'এই মাস', 'LAST_MONTH': 'গত মাস'}[item] }}"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "usage": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ ctx.usage.period_start | date }} to {{ ctx.usage.period_end | date }}: {{ ctx.usage.total_cost | inr }} before tax, for {{ ctx.usage.gpu_hours }} GPU hours.\n{% for line in ctx.usage.lines %}\n{{ line.gpu_type }}: {{ line.gpu_hours }} hours at {{ line.hourly_rate | inr }} = {{ line.cost | inr }}\n{% endfor %}\n{{ ctx.usage.idle_gpu_hours }} of these hours were idle. Stopping instances you don't use avoids that cost.\n"
+          },
+          "hi": {
+            "default": "{{ ctx.usage.period_start | date }} से {{ ctx.usage.period_end | date }}: कुल {{ ctx.usage.total_cost | inr }} (टैक्स से पहले), {{ ctx.usage.gpu_hours }} GPU घंटे।\n{% for line in ctx.usage.lines %}\n{{ line.gpu_type }}: {{ line.gpu_hours }} घंटे, दर {{ line.hourly_rate | inr }} = {{ line.cost | inr }}\n{% endfor %}\nइनमें से {{ ctx.usage.idle_gpu_hours }} घंटे GPU खाली रहे। जो इंस्टेंस काम में नहीं हैं, उन्हें बंद करने से यह खर्च बचेगा।\n"
+          },
+          "bn": {
+            "default": "{{ ctx.usage.period_start | date }} থেকে {{ ctx.usage.period_end | date }}: মোট {{ ctx.usage.total_cost | inr }} (ট্যাক্সের আগে), {{ ctx.usage.gpu_hours }} GPU ঘণ্টা।\n{% for line in ctx.usage.lines %}\n{{ line.gpu_type }}: {{ line.gpu_hours }} ঘণ্টা, দর {{ line.hourly_rate | inr }} = {{ line.cost | inr }}\n{% endfor %}\nএর মধ্যে {{ ctx.usage.idle_gpu_hours }} ঘণ্টা GPU ফাঁকা ছিল। যে ইনস্ট্যান্স কাজে লাগছে না, তা বন্ধ করলে এই খরচ বাঁচবে।\n"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "no_usage": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "There is no GPU usage in that month, so there is no cost."
+          },
+          "hi": {
+            "default": "उस महीने GPU का कोई इस्तेमाल नहीं है, इसलिए कोई खर्च भी नहीं है।"
+          },
+          "bn": {
+            "default": "ওই মাসে GPU ব্যবহার হয়নি, তাই কোনো খরচও নেই।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "ask_question": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Do you have a question about this cost for our billing team?"
+          },
+          "hi": {
+            "default": "क्या इस खर्च के बारे में हमारी बिलिंग टीम से कुछ पूछना है?"
+          },
+          "bn": {
+            "default": "এই খরচ নিয়ে আমাদের বিলিং টিমকে কিছু জিজ্ঞাসা করতে চান?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "billing_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ ctx.account.company }} has a question about {{ ctx.usage.total_cost | inr }} for {{ ctx.usage.period_start | date }} to {{ ctx.usage.period_end | date }} ({{ ctx.usage.gpu_hours }} GPU hours, {{ ctx.usage.idle_gpu_hours }} idle)."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "billing_summary_unread": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ ctx.account.company }} asked for usage and cost ({{ ctx.period }}), but the usage could not be read."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "billing_has_it": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I've passed this to our billing team with the figures above. Please write your question here, and they'll reply."
+          },
+          "hi": {
+            "default": "ऊपर के आँकड़ों के साथ यह बात बिलिंग टीम तक पहुँचा दी गई है। अपना सवाल यहीं लिखें, टीम जवाब देगी।"
+          },
+          "bn": {
+            "default": "ওপরের হিসেবসহ বিষয়টা বিলিং টিমকে জানানো হয়েছে। আপনার প্রশ্নটা এখানেই লিখুন, টিম উত্তর দেবে।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "billing_has_it_unread": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I can't read your usage at the moment, so I've asked our billing team to send it here."
+          },
+          "hi": {
+            "default": "इस समय आपका इस्तेमाल दिखाई नहीं दे रहा है, इसलिए बिलिंग टीम से कहा गया है कि वह जानकारी यहीं भेजे।"
+          },
+          "bn": {
+            "default": "এই মুহূর্তে আপনার ব্যবহারের তথ্য দেখা যাচ্ছে না, তাই বিলিং টিমকে এখানেই পাঠাতে বলা হয়েছে।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "delay": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Sorry, this is taking longer than it should. Our billing team still has your request."
+          },
+          "hi": {
+            "default": "माफ़ कीजिए, इसमें ज़्यादा समय लग रहा है। आपका अनुरोध अब भी बिलिंग टीम के पास है।"
+          },
+          "bn": {
+            "default": "দুঃখিত, একটু বেশি সময় লাগছে। আপনার অনুরোধ এখনও বিলিং টিমের কাছে আছে।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {},
+    "accepts": {
+      "named_account": {}
+    }
+  },
+  "layout": null
+}

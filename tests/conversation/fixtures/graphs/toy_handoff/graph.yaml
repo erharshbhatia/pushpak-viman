@@ -1,0 +1,37 @@
+# Conversation-layer test graph: the pinned handoff graph (`conversation.handoff_graph`). Its
+# intent is kept out of the reading's catalog: a request for a person goes only to an active
+# workflow that allows it.
+graph:
+  id: toy_handoff
+  version: 1
+  kind: ROOT
+  title: Toy person
+
+intents:
+  - id: TOY_PERSON
+    description: Customer wants a person
+    examples: {en: ["talk to a person"]}
+
+requires:
+  channels: [CLI]
+
+entry: say
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done
+
+nodes:
+  say:
+    type: RESPOND
+    message: person
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: PERSON
+
+responses:
+  person:
+    mode: TEMPLATE
+    text: {en: {default: "A person will contact you."}}

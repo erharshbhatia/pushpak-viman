@@ -1,0 +1,79 @@
+# P5b test graph: model-assisted COLLECT (extract: auto) and a text EXTRACT with min_confidence.
+graph:
+  id: complaint_intake
+  version: 1
+  kind: ROOT
+  title: Complaint intake
+
+intents:
+  - {id: complaint_intake, description: Report a service problem, examples: {en: ["I want to report a problem"]}}
+
+defaults: {prompt_ttl: 24h, on_prompt_expired: not_read}
+
+types:
+  Complaint:
+    fields:
+      kind:       {type: "enum[OUTAGE, SLOW_SERVICE, WRONG_CHARGE, OTHER]"}
+      urgent:     {type: bool, required: false}
+      clues:      {type: list<string>, required: false}
+      confidence: {type: decimal}
+
+context:
+  member_number:  {type: string,          source: CUSTOMER}
+  complaint_text: {type: string,          source: CUSTOMER}
+  complaint:      {type: local.Complaint, source: MODEL}
+
+entry: ask_number
+
+nodes:
+  ask_number:
+    type: COLLECT
+    prompt: ask_number
+    slot: {name: member_number, type: string, extract: auto, pattern: "\\d{9,11}"}
+    max_attempts: 2
+    save_as: ctx.member_number
+    edges: {next: ask_complaint, exhausted: not_read}
+
+  ask_complaint:
+    type: COLLECT
+    prompt: ask_complaint
+    slot: {name: complaint_text, type: string, extract: none, validate: "size(value) > 0"}
+    max_attempts: 1
+    save_as: ctx.complaint_text
+    edges: {next: read_complaint, exhausted: not_read}
+
+  read_complaint:
+    type: EXTRACT
+    from: ctx.complaint_text
+    prompt: read_complaint
+    schema: local.Complaint
+    min_confidence: 0.5
+    save_as: ctx.complaint
+    edges: {next: read, low_confidence: unsure, error: not_read}
+
+  read:
+    type: COMPLETE
+    outcome: READ
+
+  unsure:
+    type: COMPLETE
+    outcome: UNSURE
+
+  not_read:
+    type: COMPLETE
+    outcome: NOT_READ
+
+responses:
+  ask_number:
+    mode: TEMPLATE
+    text: {en: {default: "What is your member number?"}}
+  ask_complaint:
+    mode: TEMPLATE
+    text: {en: {default: "What went wrong?"}}
+
+prompts:
+  read_complaint: |
+    The customer describes a problem with their service. Classify it: OUTAGE (no service at
+    all), SLOW_SERVICE (service works but badly), WRONG_CHARGE (they were charged wrongly), or
+    OTHER. Set urgent true only if the customer says it is urgent or dangerous. clues are short
+    phrases from the message that support the kind. confidence is 0 to 1.

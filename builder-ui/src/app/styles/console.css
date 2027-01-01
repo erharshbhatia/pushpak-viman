@@ -1,0 +1,468 @@
+/*
+ * Tailwind for the console screens. It loads on every page, so it must not
+ * change the builder's look:
+ * 1. No Preflight: Tailwind's global reset would restyle the builder's buttons and headings.
+ *    A small reset below applies only while a console screen is open (`html.console-scope`).
+ * 2. Utilities sit outside any layer. builder.css styles button, input and a without a layer, and
+ *    unlayered CSS beats layered CSS whatever the specificity, so layered utilities would lose.
+ * 3. Tailwind reads all of `src` (`source(none)` + `@source`); builder class names that are also
+ *    utilities, such as `inline` or `table`, are blocked by name below.
+ * 4. Token names never reuse builder.css names (`--border`, `--accent`, `--muted`, `--radius`):
+ *    colours are `--color-*` only. Fonts are the one overlap, so `html.console-scope` sets them.
+ */
+@layer theme;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" source(none);
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+@source '../..';
+/* cn.ts lists token names ("container", "spacing"); they are not class names. */
+@source not '../../shared/lib/cn.ts';
+/*
+ * Builder class names that are also Tailwind utilities. Never generate them, even if the word
+ * shows up in console code or comments; console code uses e.g. `[position:sticky]` instead.
+ */
+@source not inline('{table,inline,static,sticky}');
+
+/* The design tokens. */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  --color-canvas: #f7f8fa;
+  --color-surface: #ffffff;
+  --color-subtle: #f2f4f7;
+  --color-border: #e4e7ec;
+  --color-border-strong: #d0d5dd;
+  --color-text: #101828;
+  --color-text-secondary: #475467;
+  --color-text-tertiary: #667085;
+
+  --color-success: #17b26a;
+  --color-success-bg: #ecfdf3;
+  --color-success-border: #abefc6;
+  --color-success-text: #067647;
+  --color-warning: #dc6803;
+  --color-warning-bg: #fef6e7;
+  --color-warning-border: #fedf89;
+  --color-warning-text: #93370d;
+  --color-danger: #d92d20;
+  --color-danger-bg: #fef3f2;
+  --color-danger-border: #fecdca;
+  --color-danger-text: #b42318;
+
+  --color-gray-25: #fcfcfd;
+  --color-gray-50: #f7f8fa;
+  --color-gray-100: #f2f4f7;
+  --color-gray-200: #e4e7ec;
+  --color-gray-300: #d0d5dd;
+  --color-gray-400: #98a2b3;
+  --color-gray-500: #667085;
+  --color-gray-600: #475467;
+  --color-gray-700: #344054;
+  --color-gray-800: #1d2939;
+  --color-gray-900: #101828;
+  --color-blue-25: #f5f7ff;
+  --color-blue-50: #eef2ff;
+  --color-blue-100: #e0e7ff;
+  --color-blue-200: #c7d2fe;
+  --color-blue-300: #a3b3fa;
+  --color-blue-400: #7c93ff;
+  --color-blue-500: #5a74ec;
+  --color-blue-600: #3451d1;
+  --color-blue-700: #2a43b8;
+  --color-blue-800: #22379a;
+  --color-blue-900: #1a2b78;
+
+  /*
+   * shadcn's colour names, mapped onto the tokens. The cobalt accent is shadcn's `primary`;
+   * shadcn's `accent` is the light hover background on menu items, the "subtle" tone.
+   */
+  --color-background: var(--color-canvas);
+  --color-foreground: var(--color-text);
+  --color-card: var(--color-surface);
+  --color-card-foreground: var(--color-text);
+  --color-popover: var(--color-surface);
+  --color-popover-foreground: var(--color-text);
+  --color-primary: #3451d1;
+  --color-primary-hover: #2a43b8;
+  --color-primary-foreground: #ffffff;
+  --color-primary-subtle: #eef2ff;
+  --color-primary-border: #c7d2fe;
+  --color-secondary: var(--color-subtle);
+  --color-secondary-foreground: var(--color-text);
+  --color-muted: var(--color-subtle);
+  --color-muted-foreground: var(--color-text-tertiary);
+  --color-accent: var(--color-subtle);
+  --color-accent-foreground: var(--color-text);
+  --color-destructive: var(--color-danger);
+  --color-destructive-foreground: #ffffff;
+  --color-input: var(--color-border-strong);
+  --color-ring: #3451d1;
+
+  /* shadcn's sidebar names. The sidebar is the subtle grey; the open page is a white pill. */
+  --color-sidebar: var(--color-subtle);
+  --color-sidebar-foreground: var(--color-gray-700);
+  --color-sidebar-primary: #3451d1;
+  --color-sidebar-primary-foreground: #ffffff;
+  --color-sidebar-accent: var(--color-surface);
+  --color-sidebar-accent-foreground: var(--color-text);
+  --color-sidebar-border: var(--color-border);
+  --color-sidebar-ring: #3451d1;
+
+  --font-sans: "Geist Variable", "Geist", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+
+  --text-*: initial;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
+  --text-base: 14px;
+  --text-base--line-height: 20px;
+  --text-md: 16px;
+  --text-md--line-height: 24px;
+  --text-lg: 20px;
+  --text-lg--line-height: 28px;
+  --text-xl: 28px;
+  --text-xl--line-height: 36px;
+  --text-2xl: 32px;
+  --text-2xl--line-height: 40px;
+
+  --font-weight-*: initial;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  --tracking-*: initial;
+  --tracking-tight: -0.03em;
+  --tracking-snug: -0.01em;
+  --tracking-normal: 0em;
+
+  --leading-*: initial;
+  --leading-xs: 16px;
+  --leading-sm: 20px;
+  --leading-md: 24px;
+  --leading-lg: 28px;
+  --leading-xl: 36px;
+  --leading-2xl: 40px;
+
+  --breakpoint-*: initial;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1280px;
+  --breakpoint-xl: 1440px;
+  --breakpoint-2xl: 1920px;
+
+  /* The menu's two widths: the icon rail, and open so the longest menu label fits. */
+  --container-sidebar-collapsed: 72px;
+  --container-sidebar: 272px;
+  --container-detail-panel: 380px;
+  --container-content: 1600px;
+
+  /* Numeric spacing (p-4 = 16px) comes from Tailwind's 4px step; these are the named sizes. */
+  /* The side gutter that centres a menu icon in the 72px rail (44px inside the 14px padding). */
+  --spacing-rail: 13px;
+  --spacing-control-sm: 32px;
+  --spacing-control: 36px;
+  --spacing-row-compact: 36px;
+  --spacing-row: 44px;
+  --spacing-top-bar: 56px;
+
+  --radius-*: initial;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 9999px;
+
+  /*
+   * One easing for every UI motion: a fast start that settles softly. Tailwind's default ease-out
+   * (0, 0, 0.2, 1) starts slowly, so menus, dialogs and buttons felt a beat late. tw-animate's
+   * animate-in/out read it too, through ease-out's --tw-ease.
+   */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/*
+ * Reduce motion: menus, popovers, tooltips and dialogs keep their fade but no longer slide or zoom
+ * (tw-animate builds both from these variables), and the side panel fades without sliding in.
+ * Toasts handle it in toast.tsx.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    --tw-enter-translate-x: 0 !important;
+    --tw-enter-translate-y: 0 !important;
+    --tw-enter-scale: 1 !important;
+    --tw-enter-rotate: 0 !important;
+    --tw-exit-translate-x: 0 !important;
+    --tw-exit-translate-y: 0 !important;
+    --tw-exit-scale: 1 !important;
+    --tw-exit-rotate: 0 !important;
+  }
+
+  [data-slot="sheet-content"] {
+    translate: none !important;
+  }
+}
+
+/*
+ * The reset for console screens only. `html.console-scope` is set while a console screen is open
+ * (on <html>, so Base UI popups rendered into <body> get it too). Each rule is just specific
+ * enough to beat builder.css's bare `button` / `input` rules and loses to any utility class.
+ * A `.builder-legacy` island skips the reset, so a builder part shown inside a console page (the
+ * Tests tab's run report, the settings diagnostics) keeps builder.css's look until it moves over.
+ */
+html.console-scope {
+  --font-sans: "Geist Variable", "Geist", system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+}
+
+html.console-scope body {
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--leading-sm);
+  color: var(--color-text);
+  background: var(--color-canvas);
+  -webkit-font-smoothing: antialiased;
+  /*
+   * The canvas SDK's stylesheet (its reset layer) hides the body's overflow. It loads with the
+   * Canvas tab and stays for the session, so without this every page opened after it would stop
+   * scrolling until a refresh.
+   */
+  overflow: visible;
+}
+
+:where(html.console-scope) *:where(:not(.builder-legacy, .builder-legacy *)),
+:where(html.console-scope) :where(:not(.builder-legacy, .builder-legacy *))::before,
+:where(html.console-scope) :where(:not(.builder-legacy, .builder-legacy *))::after {
+  border-color: var(--color-border);
+}
+
+:where(html.console-scope) button:where(:not(.builder-legacy, .builder-legacy *)),
+:where(html.console-scope) input:where(:not(.builder-legacy, .builder-legacy *)),
+:where(html.console-scope) select:where(:not(.builder-legacy, .builder-legacy *)),
+:where(html.console-scope) textarea:where(:not(.builder-legacy, .builder-legacy *)) {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+  border: 0 solid;
+  border-radius: 0;
+  background: transparent;
+  max-width: none;
+}
+
+:where(html.console-scope) button:where(:not(.builder-legacy, .builder-legacy *)):disabled {
+  opacity: 1;
+}
+
+/*
+ * Library parts (`data-slot`) inside a `.builder-legacy` island take the same reset: builder.css's
+ * bare-control rules skip them, and the browser's own button border would show otherwise.
+ */
+:where(html.console-scope .builder-legacy)
+  :where(button, input, select, textarea):where([data-slot]) {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+  padding: 0;
+  border: 0 solid;
+  border-radius: 0;
+  background: transparent;
+  max-width: none;
+}
+
+:where(html.console-scope) a:where(:not(.builder-legacy, .builder-legacy *)) {
+  color: inherit;
+  text-decoration: inherit;
+}
+
+/*
+ * Only undoes builder.css's underline on hover. It must not set a colour: `:hover` sits outside
+ * :where(), so this rule outranks single-class utilities and would turn a white button label
+ * (text-primary-foreground) dark on hover.
+ */
+:where(html.console-scope) a:where(:not(.builder-legacy, .builder-legacy *)):hover {
+  text-decoration: inherit;
+}
+
+:where(html.console-scope)
+  :where(h1, h2, h3, h4, h5, h6, p, ul, ol, figure, blockquote, dl, dd):where(
+    :not(.builder-legacy, .builder-legacy *)
+  ) {
+  margin: 0;
+}
+
+:where(html.console-scope)
+  :where(h1, h2, h3, h4, h5, h6):where(:not(.builder-legacy, .builder-legacy *)) {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+:where(html.console-scope) :where(ul, ol):where(:not(.builder-legacy, .builder-legacy *)) {
+  list-style: none;
+  padding: 0;
+}
+
+:where(html.console-scope) :where(table):where(:not(.builder-legacy, .builder-legacy *)) {
+  border-collapse: collapse;
+  border-spacing: 0;
+  text-indent: 0;
+}
+
+:where(html.console-scope)
+  :where(th, td, fieldset, legend, output):where(:not(.builder-legacy, .builder-legacy *)) {
+  margin: 0;
+  padding: 0;
+  border-width: 0;
+  border-style: solid;
+}
+
+:where(html.console-scope) :where(th):where(:not(.builder-legacy, .builder-legacy *)) {
+  font-weight: inherit;
+  text-align: inherit;
+}
+
+:where(html.console-scope) :where(fieldset):where(:not(.builder-legacy, .builder-legacy *)) {
+  min-inline-size: 0;
+}
+
+/*
+ * The canvas SDK's stylesheet (loaded with a canvas page) sets `* { font-family:
+ * var(--wb-font-family) }` (Poppins) in a layer declared after ours, so it beats every font
+ * utility. On console screens that variable names the console's own font instead. A canvas
+ * island gets the SDK's own value back (from its style.css), since the variable inherits.
+ */
+html.console-scope :where(:not(.builder-legacy, .builder-legacy *)) {
+  --wb-font-family: var(--font-sans);
+}
+
+html.console-scope .builder-legacy {
+  --wb-font-family: "Poppins", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+html.console-scope .font-mono,
+html.console-scope .font-mono * {
+  --wb-font-family: var(--font-mono);
+}
+
+/*
+ * The builder's widgets inside the console (step editor, Settings, Tests carry `.legacy-kit`):
+ * the builder's tokens named as console values, and the base text of their markup. Their
+ * controls are the component library; each widget's layout lives in its own stylesheet.
+ */
+.legacy-kit {
+  --bg: var(--color-subtle);
+  --surface: var(--color-surface);
+  --text: var(--color-text);
+  --muted: var(--color-text-tertiary);
+  --border: var(--color-border);
+  --accent: var(--color-primary);
+  --accent-soft: var(--color-primary-subtle);
+  --danger: var(--color-danger-text);
+  --warning: var(--color-warning-text);
+  --ok: var(--color-success-text);
+  --radius: 6px;
+}
+
+/* --- Text ------------------------------------------------------------------------------- */
+
+.legacy-kit .small {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.legacy-kit .muted {
+  color: var(--color-text-tertiary);
+}
+
+.legacy-kit p:not([class*="m-"]) {
+  margin: 2px 0;
+}
+
+.legacy-kit :is(h3, h4):not([class*="m-"]) {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.legacy-kit .field-head > :is(label, .field-label) {
+  font-size: var(--text-sm);
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.legacy-kit code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.legacy-kit .check {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.legacy-kit .check.ok {
+  color: var(--color-success-text);
+}
+
+.legacy-kit div.check:is(.warn, .error),
+.legacy-kit p.check:is(.warn, .error) {
+  padding: 6px 10px;
+  border: 1px solid;
+  border-radius: 6px;
+}
+
+.legacy-kit div.check.warn,
+.legacy-kit p.check.warn {
+  border-color: var(--color-warning-border);
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+.legacy-kit div.check.error,
+.legacy-kit p.check.error {
+  border-color: var(--color-danger-border);
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+.legacy-kit .tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-subtle);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.legacy-kit .row {
+  gap: 6px 8px;
+}
+
+/* A kind's own editor stacks its parts like the panel's field rows. */
+.legacy-kit [data-testid^="editor-"] > :is(div, section):not([class]) {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.legacy-kit details:not([class*="border"]) > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}

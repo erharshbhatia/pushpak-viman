@@ -1,0 +1,26 @@
+# sim_stars@1 — a scenario-check test subgraph: one yes/no question, no model.
+graph:
+  id: sim_stars
+  version: 1
+  kind: SUBGRAPH
+  title: Simulator happiness question
+  owner: simulator
+
+interface:
+  outcomes: [HAPPY, UNHAPPY]
+
+entry: ask_happy
+
+nodes:
+  ask_happy:
+    type: CONFIRM
+    prompt: ask_happy
+    edges: {yes: happy, no: unhappy}
+
+  happy:   {type: COMPLETE, outcome: HAPPY}
+  unhappy: {type: COMPLETE, outcome: UNHAPPY}
+
+responses:
+  ask_happy:
+    mode: TEMPLATE
+    text: {en: {default: "Are you happy with the service?"}}

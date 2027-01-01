@@ -1,0 +1,4026 @@
+{
+  "nodeTypes": [
+    {
+      "type": "ACT",
+      "group": "effect",
+      "traits": [],
+      "required_edges": [
+        "confirmed",
+        "failed",
+        "unknown"
+      ],
+      "optional_edges": [],
+      "optional_edge_prefixes": [],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "AGENT",
+      "group": "ai",
+      "traits": [],
+      "required_edges": [
+        "error",
+        "next"
+      ],
+      "optional_edges": [],
+      "optional_edge_prefixes": [],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "BRANCH",
+      "group": "data",
+      "traits": [
+        "bounds_by_guard"
+      ],
+      "required_edges": [
+        "next"
+      ],
+      "optional_edges": [],
+      "optional_edge_prefixes": [],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "CHOOSE",
+      "group": "dialogue",
+      "traits": [
+        "asks_question",
+        "pauses"
+      ],
+      "required_edges": [
+        "next"
+      ],
+      "optional_edges": [],
+      "optional_edge_prefixes": [],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "COLLECT",
+      "group": "dialogue",
+      "traits": [
+        "asks_question",
+        "pauses",
+        "bounded"
+      ],
+      "required_edges": [
+        "exhausted",
+        "next"
+      ],
+      "optional_edges": [
+        "attachment"
+      ],
+      "optional_edge_prefixes": [],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "COMPLETE",
+      "group": "sink",
+      "traits": [
+        "sink"
+      ],
+      "required_edges": [],
+      "optional_edges": [],
+      "optional_edge_prefixes": [],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "CONFIRM",
+      "group": "dialogue",
+      "traits": [
+        "asks_question",
+        "pauses",
+        "confirmation"
+      ],
+      "required_edges": [
+        "no",
+        "yes"
+      ],
+      "optional_edges": [],
+      "optional_edge_prefixes": [],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "DECIDE",
+      "group": "data",
+      "traits": [],
+      "required_edges": [
+        "next",
+        "unknown"
+      ],
+      "optional_edges": [],
+      "optional_edge_prefixes": [],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "EXTRACT",
+      "group": "ai",
+      "traits": [],
+      "required_edges": [
+        "low_confidence",
+        "next"
+      ],
+      "optional_edges": [],
+      "optional_edge_prefixes": [],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "FAIL",
+      "group": "sink",
+      "traits": [
+        "sink"
+      ],
+      "required_edges": [],
+      "optional_edges": [],
+      "optional_edge_prefixes": [],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "FETCH",
+      "group": "data",
+      "traits": [],
+      "required_edges": [
+        "error",
+        "next"
+      ],
+      "optional_edges": [],
+      "optional_edge_prefixes": [
+        "business_error."
+      ],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "HANDOFF",
+      "group": "async",
+      "traits": [
+        "wait",
+        "pauses"
+      ],
+      "required_edges": [
+        "release",
+        "sla_breach"
+      ],
+      "optional_edges": [],
+      "optional_edge_prefixes": [],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "INFORM",
+      "group": "dialogue",
+      "traits": [],
+      "required_edges": [
+        "next"
+      ],
+      "optional_edges": [],
+      "optional_edge_prefixes": [],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "RESPOND",
+      "group": "dialogue",
+      "traits": [],
+      "required_edges": [
+        "next"
+      ],
+      "optional_edges": [],
+      "optional_edge_prefixes": [],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "SET",
+      "group": "data",
+      "traits": [],
+      "required_edges": [
+        "next"
+      ],
+      "optional_edges": [],
+      "optional_edge_prefixes": [],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "SUBGRAPH",
+      "group": "hierarchy",
+      "traits": [
+        "pauses"
+      ],
+      "required_edges": [],
+      "optional_edges": [],
+      "optional_edge_prefixes": [],
+      "any_label": true,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "WAIT_EVENT",
+      "group": "async",
+      "traits": [
+        "wait",
+        "pauses"
+      ],
+      "required_edges": [
+        "next",
+        "timeout"
+      ],
+      "optional_edges": [
+        "turn"
+      ],
+      "optional_edge_prefixes": [],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    },
+    {
+      "type": "WAIT_TIMER",
+      "group": "async",
+      "traits": [
+        "wait",
+        "pauses"
+      ],
+      "required_edges": [
+        "next"
+      ],
+      "optional_edges": [
+        "turn"
+      ],
+      "optional_edge_prefixes": [],
+      "any_label": false,
+      "common_edges": [
+        "error",
+        "skip",
+        "timeout",
+        "unknown"
+      ],
+      "runnable": true
+    }
+  ],
+  "schemas": {
+    "ACT": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "CorrelateSpec": {
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "title": "Source",
+              "type": "string"
+            },
+            "key": {
+              "$ref": "#/$defs/CelSource"
+            }
+          },
+          "required": [
+            "source",
+            "key"
+          ],
+          "title": "CorrelateSpec",
+          "type": "object"
+        },
+        "CtxPath": {
+          "pattern": "^ctx(\\.[a-z_][a-zA-Z0-9_]*)+$",
+          "type": "string"
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "ACT",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tool": {
+          "title": "Tool",
+          "type": "string"
+        },
+        "input": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CelSource"
+          },
+          "title": "Input",
+          "type": "object"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "requires_confirmation": {
+          "default": false,
+          "title": "Requires Confirmation",
+          "type": "boolean"
+        },
+        "correlate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CorrelateSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "save_as": {
+          "$ref": "#/$defs/CtxPath"
+        },
+        "save_reply_message_as": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CtxPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "type",
+        "tool",
+        "save_as"
+      ],
+      "title": "ActSpec",
+      "type": "object"
+    },
+    "AGENT": {
+      "$defs": {
+        "BoundTool": {
+          "additionalProperties": false,
+          "description": "A tool some of whose arguments the workflow fixes: the model neither sees nor sets them.",
+          "properties": {
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            },
+            "bind": {
+              "additionalProperties": {
+                "$ref": "#/$defs/CelSource"
+              },
+              "minProperties": 1,
+              "title": "Bind",
+              "type": "object"
+            }
+          },
+          "required": [
+            "tool",
+            "bind"
+          ],
+          "title": "BoundTool",
+          "type": "object"
+        },
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "CtxPath": {
+          "pattern": "^ctx(\\.[a-z_][a-zA-Z0-9_]*)+$",
+          "type": "string"
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "FieldSpec": {
+          "additionalProperties": false,
+          "description": "A typed field: interface inputs/outputs, local type fields, policy and agent outputs.",
+          "properties": {
+            "type": {
+              "title": "Type",
+              "type": "string"
+            },
+            "required": {
+              "default": true,
+              "title": "Required",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "title": "FieldSpec",
+          "type": "object"
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "AGENT",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "goal": {
+          "title": "Goal",
+          "type": "string"
+        },
+        "input": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CelSource"
+          },
+          "title": "Input",
+          "type": "object"
+        },
+        "tools": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/BoundTool"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Tools",
+          "type": "array"
+        },
+        "max_iterations": {
+          "minimum": 1,
+          "title": "Max Iterations",
+          "type": "integer"
+        },
+        "token_budget": {
+          "minimum": 1,
+          "title": "Token Budget",
+          "type": "integer"
+        },
+        "output": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FieldSpec"
+          },
+          "minProperties": 1,
+          "title": "Output",
+          "type": "object"
+        },
+        "save_as": {
+          "$ref": "#/$defs/CtxPath"
+        }
+      },
+      "required": [
+        "type",
+        "goal",
+        "tools",
+        "max_iterations",
+        "token_budget",
+        "output",
+        "save_as"
+      ],
+      "title": "AgentSpec",
+      "type": "object"
+    },
+    "BRANCH": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "BRANCH",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "switch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "BranchSpec",
+      "type": "object"
+    },
+    "CHOOSE": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "CtxPath": {
+          "pattern": "^ctx(\\.[a-z_][a-zA-Z0-9_]*)+$",
+          "type": "string"
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "ExtraOption": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label"
+          ],
+          "title": "ExtraOption",
+          "type": "object"
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        },
+        "InputPath": {
+          "pattern": "^input(\\.[a-z_][a-zA-Z0-9_]*)+$",
+          "type": "string"
+        },
+        "WhenKnownSpec": {
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": [
+                "skip",
+                "confirm"
+              ],
+              "title": "Mode",
+              "type": "string"
+            },
+            "from": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CtxPath"
+                },
+                {
+                  "$ref": "#/$defs/InputPath"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "From"
+            },
+            "confirm_prompt": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Confirm Prompt"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "title": "WhenKnownSpec",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "CHOOSE",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prompt": {
+          "title": "Prompt",
+          "type": "string"
+        },
+        "prompt_ttl": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "options": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "option_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "option_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Option Label"
+        },
+        "option_description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Option Description"
+        },
+        "extra_options": {
+          "items": {
+            "$ref": "#/$defs/ExtraOption"
+          },
+          "title": "Extra Options",
+          "type": "array"
+        },
+        "choices": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Choices"
+        },
+        "choice_labels": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Choice Labels"
+        },
+        "first": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "save_as": {
+          "$ref": "#/$defs/CtxPath"
+        },
+        "when_known": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WhenKnownSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "type",
+        "prompt",
+        "save_as"
+      ],
+      "title": "ChooseSpec",
+      "type": "object"
+    },
+    "COLLECT": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "CtxPath": {
+          "pattern": "^ctx(\\.[a-z_][a-zA-Z0-9_]*)+$",
+          "type": "string"
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        },
+        "InputPath": {
+          "pattern": "^input(\\.[a-z_][a-zA-Z0-9_]*)+$",
+          "type": "string"
+        },
+        "SlotSpec": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "type": {
+              "title": "Type",
+              "type": "string"
+            },
+            "extract": {
+              "default": "auto",
+              "enum": [
+                "auto",
+                "pattern",
+                "model",
+                "none"
+              ],
+              "title": "Extract",
+              "type": "string"
+            },
+            "pattern": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Pattern"
+            },
+            "validate": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CelSource"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "name",
+            "type"
+          ],
+          "title": "SlotSpec",
+          "type": "object"
+        },
+        "WhenKnownSpec": {
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": [
+                "skip",
+                "confirm"
+              ],
+              "title": "Mode",
+              "type": "string"
+            },
+            "from": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CtxPath"
+                },
+                {
+                  "$ref": "#/$defs/InputPath"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "From"
+            },
+            "confirm_prompt": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Confirm Prompt"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "title": "WhenKnownSpec",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "COLLECT",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prompt": {
+          "title": "Prompt",
+          "type": "string"
+        },
+        "prompt_ttl": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "retry_prompts": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Retry Prompts",
+          "type": "object"
+        },
+        "slot": {
+          "$ref": "#/$defs/SlotSpec"
+        },
+        "accept": {
+          "items": {
+            "enum": [
+              "text",
+              "attachment"
+            ],
+            "type": "string"
+          },
+          "title": "Accept",
+          "type": "array"
+        },
+        "max_attempts": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Max Attempts"
+        },
+        "save_as": {
+          "$ref": "#/$defs/CtxPath"
+        },
+        "when_known": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WhenKnownSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "type",
+        "prompt",
+        "slot",
+        "max_attempts",
+        "save_as"
+      ],
+      "title": "CollectSpec",
+      "type": "object"
+    },
+    "COMPLETE": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "COMPLETE",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "outcome": {
+          "title": "Outcome",
+          "type": "string"
+        },
+        "chat_status": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chat Status"
+        },
+        "output": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CelSource"
+          },
+          "title": "Output",
+          "type": "object"
+        }
+      },
+      "required": [
+        "type",
+        "outcome"
+      ],
+      "title": "CompleteSpec",
+      "type": "object"
+    },
+    "CONFIRM": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "CONFIRM",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prompt": {
+          "title": "Prompt",
+          "type": "string"
+        },
+        "prompt_ttl": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "type",
+        "prompt"
+      ],
+      "title": "ConfirmSpec",
+      "type": "object"
+    },
+    "DECIDE": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "CtxPath": {
+          "pattern": "^ctx(\\.[a-z_][a-zA-Z0-9_]*)+$",
+          "type": "string"
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "DECIDE",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "policy": {
+          "title": "Policy",
+          "type": "string"
+        },
+        "save_as": {
+          "$ref": "#/$defs/CtxPath"
+        }
+      },
+      "required": [
+        "type",
+        "policy",
+        "save_as"
+      ],
+      "title": "DecideSpec",
+      "type": "object"
+    },
+    "EXTRACT": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "CtxPath": {
+          "pattern": "^ctx(\\.[a-z_][a-zA-Z0-9_]*)+$",
+          "type": "string"
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "EXTRACT",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "from": {
+          "$ref": "#/$defs/CelSource"
+        },
+        "prompt": {
+          "title": "Prompt",
+          "type": "string"
+        },
+        "schema": {
+          "title": "Schema",
+          "type": "string"
+        },
+        "min_confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Confidence"
+        },
+        "save_as": {
+          "$ref": "#/$defs/CtxPath"
+        }
+      },
+      "required": [
+        "type",
+        "from",
+        "prompt",
+        "schema",
+        "save_as"
+      ],
+      "title": "ExtractSpec",
+      "type": "object"
+    },
+    "FAIL": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "FAIL",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reason": {
+          "$ref": "#/$defs/CelSource"
+        }
+      },
+      "required": [
+        "type",
+        "reason"
+      ],
+      "title": "FailSpec",
+      "type": "object"
+    },
+    "FETCH": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "CtxPath": {
+          "pattern": "^ctx(\\.[a-z_][a-zA-Z0-9_]*)+$",
+          "type": "string"
+        },
+        "Duration": {
+          "pattern": "^(?:\\d+(?:\\.\\d+)?(?:ns|us|ms|s|m|h|d))+$",
+          "type": "string"
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        },
+        "ToolCallSpec": {
+          "additionalProperties": false,
+          "properties": {
+            "tool": {
+              "title": "Tool",
+              "type": "string"
+            },
+            "input": {
+              "additionalProperties": {
+                "$ref": "#/$defs/CelSource"
+              },
+              "title": "Input",
+              "type": "object"
+            },
+            "save_as": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CtxPath"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "optional": {
+              "default": false,
+              "title": "Optional",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "tool"
+          ],
+          "title": "ToolCallSpec",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "FETCH",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "calls": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ToolCallSpec"
+          },
+          "minProperties": 1,
+          "title": "Calls",
+          "type": "object"
+        },
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "type",
+        "calls"
+      ],
+      "title": "FetchSpec",
+      "type": "object"
+    },
+    "HANDOFF": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "HANDOFF",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "queue": {
+          "title": "Queue",
+          "type": "string"
+        },
+        "reason_codes": {
+          "$ref": "#/$defs/CelSource"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "customer_message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Customer Message"
+        },
+        "voice_transfer_to": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Voice Transfer To"
+        },
+        "sla": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "type",
+        "queue",
+        "reason_codes",
+        "summary"
+      ],
+      "title": "HandoffSpec",
+      "type": "object"
+    },
+    "INFORM": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "INFORM",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "message"
+      ],
+      "title": "InformSpec",
+      "type": "object"
+    },
+    "RESPOND": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "RESPOND",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "message"
+      ],
+      "title": "RespondSpec",
+      "type": "object"
+    },
+    "SET": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "CtxPath": {
+          "pattern": "^ctx(\\.[a-z_][a-zA-Z0-9_]*)+$",
+          "type": "string"
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "SET",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "set": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CelSource"
+          },
+          "minProperties": 1,
+          "propertyNames": {
+            "$ref": "#/$defs/CtxPath"
+          },
+          "title": "Set",
+          "type": "object"
+        }
+      },
+      "required": [
+        "type",
+        "set"
+      ],
+      "title": "SetSpec",
+      "type": "object"
+    },
+    "SUBGRAPH": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "CtxPath": {
+          "pattern": "^ctx(\\.[a-z_][a-zA-Z0-9_]*)+$",
+          "type": "string"
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "SUBGRAPH",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "graph": {
+          "title": "Graph",
+          "type": "string"
+        },
+        "input": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CelSource"
+          },
+          "title": "Input",
+          "type": "object"
+        },
+        "save_as": {
+          "anyOf": [
+            {
+              "const": "ctx",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/CtxPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Save As"
+        }
+      },
+      "required": [
+        "type",
+        "graph"
+      ],
+      "title": "SubgraphSpec",
+      "type": "object"
+    },
+    "WAIT_EVENT": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "CtxPath": {
+          "pattern": "^ctx(\\.[a-z_][a-zA-Z0-9_]*)+$",
+          "type": "string"
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "WAIT_EVENT",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "$ref": "#/$defs/DurationOrExpr"
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "hints": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Hints",
+          "type": "array"
+        },
+        "save_as": {
+          "$ref": "#/$defs/CtxPath"
+        }
+      },
+      "required": [
+        "type",
+        "timeout",
+        "source",
+        "save_as"
+      ],
+      "title": "WaitEventSpec",
+      "type": "object"
+    },
+    "WAIT_TIMER": {
+      "$defs": {
+        "CelSource": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "DurationOrExpr": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "EdgeSpec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/GuardedTarget"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "GuardedTarget": {
+          "additionalProperties": false,
+          "properties": {
+            "when": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "When"
+            },
+            "to": {
+              "title": "To",
+              "type": "string"
+            }
+          },
+          "required": [
+            "to"
+          ],
+          "title": "GuardedTarget",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "edges": {
+          "additionalProperties": {
+            "$ref": "#/$defs/EdgeSpec"
+          },
+          "title": "Edges",
+          "type": "object"
+        },
+        "type": {
+          "const": "WAIT_TIMER",
+          "title": "Type",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DurationOrExpr"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CelSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "duration": {
+          "$ref": "#/$defs/DurationOrExpr"
+        }
+      },
+      "required": [
+        "type",
+        "duration"
+      ],
+      "title": "WaitTimerSpec",
+      "type": "object"
+    }
+  },
+  "subgraphs": [
+    {
+      "ref": "check_memory_errors@1",
+      "graph_id": "check_memory_errors",
+      "version": 1,
+      "title": "Check GPU memory errors",
+      "description": "Tell a failing GPU from a job that runs out of memory",
+      "inputs": [
+        {
+          "name": "health",
+          "type": "gpucloud.InstanceHealth",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "target",
+          "type": "gpucloud.Instance",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "answers",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "findings",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "problem",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outcomes": [
+        "FIXED",
+        "NEEDS_TICKET",
+        "UNCLEAR",
+        "NOT_MEMORY"
+      ]
+    },
+    {
+      "ref": "check_slowdown@1",
+      "graph_id": "check_slowdown",
+      "version": 1,
+      "title": "Check a slow GPU",
+      "description": "Tell heat from a job that keeps the GPU waiting, and try the fixes one at a time",
+      "inputs": [
+        {
+          "name": "health",
+          "type": "gpucloud.InstanceHealth",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "target",
+          "type": "gpucloud.Instance",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "answers",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "findings",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "problem",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outcomes": [
+        "FIXED",
+        "NEEDS_TICKET",
+        "UNCLEAR"
+      ]
+    },
+    {
+      "ref": "collect_feedback@1",
+      "graph_id": "collect_feedback",
+      "version": 1,
+      "title": "Collect feedback",
+      "description": "Ask for a score from 1 to 5 and an optional note, and save both",
+      "inputs": [
+        {
+          "name": "account_id",
+          "type": "string",
+          "required": false,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "topic",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outputs": [],
+      "outcomes": [
+        "DONE"
+      ]
+    },
+    {
+      "ref": "find_account@1",
+      "graph_id": "find_account",
+      "version": 1,
+      "title": "Find the customer's account",
+      "description": "Find the account from the contact's email, or ask for an account ID",
+      "inputs": [
+        {
+          "name": "purpose",
+          "type": "string",
+          "required": false,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "account",
+          "type": "gpucloud.Account",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "checked",
+          "type": "enum[NONE, KNOWN_CONTACT, GIVEN_ID]",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outcomes": [
+        "FOUND",
+        "NOT_FOUND"
+      ]
+    },
+    {
+      "ref": "handoff@1",
+      "graph_id": "handoff",
+      "version": 1,
+      "title": "Talk to an engineer",
+      "description": "Offer to keep helping once, then bring in a support engineer",
+      "inputs": [
+        {
+          "name": "topic",
+          "type": "string",
+          "required": false,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outputs": [],
+      "outcomes": [
+        "STAYED",
+        "WITH_ENGINEER"
+      ]
+    },
+    {
+      "ref": "open_ticket@1",
+      "graph_id": "open_ticket",
+      "version": 1,
+      "title": "Open a support ticket",
+      "description": "Sort the problem, reuse a ticket the customer already has, or open exactly one after a yes",
+      "inputs": [
+        {
+          "name": "account",
+          "type": "gpucloud.Account",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "answers",
+          "type": "string",
+          "required": false,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "concern",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "findings",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "instance_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "problem",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "ticket_id",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outcomes": [
+        "OPENED",
+        "REUSED",
+        "DECLINED",
+        "NOT_OPENED"
+      ]
+    },
+    {
+      "ref": "resolution_check@1",
+      "graph_id": "resolution_check",
+      "version": 1,
+      "title": "Check whether the problem is solved",
+      "description": "Ask whether the advice helped, and hand back the next check that was not tried",
+      "inputs": [
+        {
+          "name": "checks",
+          "type": "list<string>",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "topic",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "tried",
+          "type": "list<string>",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "next_check",
+          "type": "string",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        },
+        {
+          "name": "tried",
+          "type": "list<string>",
+          "required": true,
+          "title": null,
+          "description": null,
+          "enum_labels": {}
+        }
+      ],
+      "outcomes": [
+        "SOLVED",
+        "TRY_NEXT",
+        "OUT_OF_CHECKS"
+      ]
+    }
+  ]
+}

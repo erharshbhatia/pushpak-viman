@@ -1,0 +1,24 @@
+# A fixed-answer CHOOSE whose answers route straight to their own exits: RETRY to
+# `again`, STOP to `stopped`; CHANGE has no exit of its own and follows `next`. Nodes carry
+# display titles, which change nothing at run time.
+graph: {id: picks, version: 1, kind: ROOT, title: Picks}
+intents:
+  - {id: picks, description: Picks, examples: {en: ["pick for me"]}}
+context:
+  choice: {type: string, source: CUSTOMER}
+entry: pick
+defaults: {prompt_ttl: 1h, on_prompt_expired: closed}
+nodes:
+  pick:
+    type: CHOOSE
+    title: Retry, change or stop?
+    prompt: pick
+    choices: [RETRY, CHANGE, STOP]
+    save_as: ctx.choice
+    edges: {choice.RETRY: again, choice.STOP: stopped, next: changed}
+  again: {type: COMPLETE, title: Try again, outcome: RETRIED}
+  changed: {type: COMPLETE, title: Change it, outcome: CHANGED}
+  stopped: {type: COMPLETE, title: Stop, outcome: STOPPED}
+  closed: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  pick: {mode: TEMPLATE, text: {en: {default: "Retry, change or stop?"}}}

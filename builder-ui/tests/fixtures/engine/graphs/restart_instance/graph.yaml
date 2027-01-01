@@ -1,0 +1,565 @@
+# restart_instance@1: restart one GPU instance of the fictional Akasha Compute, safely.
+# A handmade UI fixture. It is the big one on purpose: loops, an awaited callback with polling
+# behind it, a cooldown decided by a policy, retries, two hand-offs and two reusable parts.
+graph:
+  id: restart_instance
+  version: 1
+  kind: ROOT
+  title: Restart an instance
+  description: Restart a GPU instance and tell the customer when it is back
+  owner: compute-operations
+  connectors: [gpucloud]
+
+intents:
+  - id: RESTART_INSTANCE
+    description: Customer wants a GPU instance restarted or rebooted
+    examples:
+      en: ["restart my instance", "please reboot my GPU server", "my node is stuck, restart it",
+           "can you power cycle the machine", "reboot the training box"]
+      hi: ["mera instance restart kar do"]
+    buttons: [menu.restart_instance]
+
+requires:
+  assurance: L1
+  channels: [WEB, WHATSAPP, CLI]
+
+params:
+  max_restarts: 3                # restarts inside restart_window before the instance has to rest
+  restart_window: 6h
+  cooldown_minutes: 45
+  callback_wait: 12m
+  poll_interval: 2m
+  max_polls: 4                   # bounds the poll loop
+  max_sends: 3                   # bounds sending the restart again
+  max_rechecks: 2                # bounds asking again when the instance changed meanwhile
+
+types:
+  Cooldown:
+    fields:
+      blocked: {type: bool}
+      until:   {type: datetime, required: false}
+      expired: {type: bool}
+  TicketResult:
+    fields:
+      ticket_id: {type: string, required: false}
+      status:    {type: string, required: false}
+
+context:
+  account:          {type: gpucloud.Account,          source: ENTERPRISE}
+  instances:        {type: list<gpucloud.Instance>,   source: ENTERPRISE, freshness: NEAR}
+  target:           {type: gpucloud.Instance,         source: CUSTOMER}
+  health:           {type: gpucloud.InstanceHealth,   source: ENTERPRISE, freshness: REALTIME}
+  recent:           {type: list<gpucloud.InstanceEvent>, source: ENTERPRISE, freshness: NEAR}
+  seen_status:      {type: string,                    source: COMPUTED}
+  likely_cause:     {type: "enum[DRIVER_ERROR, NOT_RESPONDING, SLOW, PLANNED]", source: COMPUTED}
+  cause:            {type: "enum[DRIVER_ERROR, NOT_RESPONDING, SLOW, PLANNED]", source: CUSTOMER}
+  restarts:         {type: engine.Counter,            source: COMPUTED}
+  cooldown:         {type: local.Cooldown,            source: COMPUTED}
+  sends:            {type: int,                       source: COMPUTED}
+  rechecks:         {type: int,                       source: COMPUTED}
+  polls:            {type: int,                       source: COMPUTED}
+  operation:        {type: gpucloud.InstanceOperation, source: ENTERPRISE}
+  update:           {type: gpucloud.InstanceOperationEvent, source: ENTERPRISE}
+  progress:         {type: gpucloud.InstanceOperation, source: ENTERPRISE, freshness: REALTIME}
+  finished_at:      {type: datetime,                  source: COMPUTED}
+  after_failure:    {type: "enum[TRY_AGAIN, OPEN_TICKET, STOP]", source: CUSTOMER}
+  ticket:           {type: local.TicketResult,        source: COMPUTED}
+
+entry: find_customer
+
+defaults:
+  prompt_ttl: 12h
+  on_prompt_expired: expired_close
+
+nodes:
+  # ---- who and which instance ----
+  find_customer:
+    type: SUBGRAPH
+    graph: find_account@1
+    input: {purpose: "'RESTART'"}
+    save_as: ctx
+    edges: {FOUND: load_instances, NOT_FOUND: done_no_account}
+
+  load_instances:
+    type: FETCH
+    calls:
+      instances: {tool: instances.list, input: {account_id: ctx.account.account_id}, save_as: ctx.instances}
+    edges: {next: how_many, error: handoff_unavailable}
+
+  how_many:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "count(ctx.instances) == 0", to: tell_none}
+        - {when: "count(ctx.instances) == 1", to: use_only_one}
+        - {to: choose_instance}
+
+  tell_none:
+    type: RESPOND
+    message: no_instances
+    edges: {next: done_not_restarted}
+
+  use_only_one:
+    type: SET
+    set: {ctx.target: "first(ctx.instances)"}
+    edges: {next: read_restarts}
+
+  choose_instance:
+    type: CHOOSE
+    prompt: choose_instance
+    options: ctx.instances
+    option_id: "item.instance_id"
+    option_label: instance_option
+    save_as: ctx.target
+    edges: {next: read_restarts}
+
+  # ---- an instance restarted too often has to rest ----
+  read_restarts:
+    type: FETCH
+    calls:
+      restarts: {tool: engine.counter.get, input: {namespace: "'instance.restarts'", subject: "'instance:' + ctx.target.instance_id"}, save_as: ctx.restarts}
+    edges: {next: decide_cooldown, error: tell_unverified}
+
+  decide_cooldown:
+    type: DECIDE
+    policy: cooldown
+    save_as: ctx.cooldown
+    edges:
+      next:
+        - {when: "ctx.cooldown.blocked", to: tell_resting}
+        - {when: "ctx.cooldown.expired", to: forget_restarts}
+        - {to: start_counts}
+      unknown: tell_unverified
+
+  forget_restarts:
+    type: ACT
+    tool: engine.counter.reset
+    input: {namespace: "'instance.restarts'", subject: "'instance:' + ctx.target.instance_id"}
+    idempotency_key: "'rested:' + ctx.target.instance_id + ':' + string(ctx.restarts.last_event_at)"
+    save_as: ctx.restarts
+    edges: {confirmed: start_counts, failed: tell_unverified, unknown: tell_unverified}
+
+  start_counts:
+    type: SET
+    set: {ctx.sends: 1, ctx.polls: 0, ctx.rechecks: 0}
+    edges: {next: load_health}
+
+  # ---- show what we see, then ask ----
+  load_health:
+    type: FETCH
+    calls:
+      health: {tool: instances.get_health, input: {account_id: ctx.account.account_id, instance_id: ctx.target.instance_id}, save_as: ctx.health}
+      recent: {tool: instances.list_events, input: {account_id: ctx.account.account_id, instance_id: ctx.target.instance_id, hours: 24}, save_as: ctx.recent, optional: true}
+    deadline: 5s
+    edges: {next: remember_status, error: handoff_unavailable}
+
+  remember_status:
+    description: >
+      ctx.health is REALTIME: after a question it reads UNKNOWN. Keep the status the customer is
+      shown; the restart is only sent while the instance still has it (check_status, compare_status).
+    type: SET
+    set:
+      ctx.seen_status: "ctx.health.status"
+      ctx.likely_cause: "ctx.health.xid_error_count > 0 ? 'DRIVER_ERROR' : 'NOT_RESPONDING'"
+    edges: {next: show_health}
+
+  show_health:
+    type: RESPOND
+    message: health_summary
+    edges: {next: confirm_restart}
+
+  confirm_restart:
+    type: CONFIRM
+    prompt: confirm_restart
+    edges: {yes: ask_cause, no: done_not_restarted}
+
+  ask_cause:
+    type: CHOOSE
+    prompt: ask_cause
+    choices: [DRIVER_ERROR, NOT_RESPONDING, SLOW, PLANNED]
+    choice_labels: cause_label
+    first: "has(ctx.likely_cause) ? ctx.likely_cause : UNKNOWN"
+    save_as: ctx.cause
+    edges: {next: check_status}
+
+  check_status:
+    type: FETCH
+    calls:
+      health: {tool: instances.get_health, input: {account_id: ctx.account.account_id, instance_id: ctx.target.instance_id}, save_as: ctx.health}
+    edges: {next: compare_status, error: handoff_unavailable}
+
+  compare_status:
+    description: The customer agreed to restart an instance in ctx.seen_status; another status is shown and asked again
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.health.status == ctx.seen_status", to: send_restart}
+        - {when: "ctx.rechecks >= params.max_rechecks", to: tell_unstable}
+        - {to: count_recheck}
+
+  count_recheck:
+    type: SET
+    set: {ctx.rechecks: "ctx.rechecks + 1"}
+    edges: {next: tell_changed}
+
+  tell_changed:
+    type: RESPOND
+    message: status_changed
+    edges: {next: load_health}
+
+  tell_unstable:
+    type: RESPOND
+    message: status_unstable
+    edges: {next: done_not_restarted}
+
+  # ---- restart ----
+  send_restart:
+    type: ACT
+    tool: instances.restart
+    input: {account_id: ctx.account.account_id, instance_id: ctx.target.instance_id, reason: "'Customer request: ' + ctx.cause"}
+    idempotency_key: "ctx.target.instance_id + ':' + traversal.id + ':' + string(ctx.sends)"
+    requires_confirmation: true
+    correlate: {source: instance_operation, key: "result.operation_id"}
+    save_as: ctx.operation
+    edges: {confirmed: tell_started, failed: tell_not_sent, unknown: tell_not_sent}
+
+  tell_started:
+    type: INFORM
+    message: restart_started
+    edges: {next: await_restart}
+
+  await_restart:
+    type: WAIT_EVENT
+    source: instance_operation
+    key: ctx.operation.operation_id
+    timeout: params.callback_wait
+    hints: [rack_monitor]
+    save_as: ctx.update
+    edges:
+      next: route_update
+      timeout: poll_restart
+      hint.rack_monitor: check_after_hint
+      turn: tell_in_progress
+
+  route_update:
+    description: Only the signed update or the operation itself proves the restart finished
+    type: BRANCH
+    switch: ctx.update.status
+    edges: {SUCCEEDED: finished_by_update, FAILED: record_failure, default: poll_restart}
+
+  finished_by_update:
+    type: SET
+    set: {ctx.finished_at: "ctx.update.occurred_at"}
+    edges: {next: check_result}
+
+  finished_by_poll:
+    type: SET
+    set: {ctx.finished_at: "ctx.progress.finished_at"}
+    edges: {next: check_result}
+
+  check_after_hint:
+    description: The rack monitor only hints; ask the API and keep waiting unless it is final
+    type: FETCH
+    calls:
+      progress: {tool: instances.get_operation, input: {account_id: ctx.account.account_id, operation_id: ctx.operation.operation_id}, save_as: ctx.progress}
+    edges: {next: route_after_hint, error: await_restart}
+
+  route_after_hint:
+    type: BRANCH
+    switch: ctx.progress.status
+    edges: {SUCCEEDED: finished_by_poll, FAILED: record_failure, default: await_restart}
+
+  tell_in_progress:
+    description: The customer wrote while we wait; the wait stays open
+    type: RESPOND
+    message: in_progress
+    edges: {next: await_restart}
+
+  poll_restart:
+    type: FETCH
+    calls:
+      progress: {tool: instances.get_operation, input: {account_id: ctx.account.account_id, operation_id: ctx.operation.operation_id}, save_as: ctx.progress}
+    edges: {next: route_progress, error: still_going}
+
+  route_progress:
+    type: BRANCH
+    switch: ctx.progress.status
+    edges:
+      SUCCEEDED: finished_by_poll
+      FAILED: record_failure
+      IN_PROGRESS: still_going
+      default: still_going
+
+  still_going:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.polls >= params.max_polls", to: handoff_stuck}
+        - {to: tell_still_going}
+
+  tell_still_going:
+    type: INFORM
+    message: still_going
+    edges: {next: count_poll}
+
+  count_poll:
+    type: SET
+    set: {ctx.polls: "ctx.polls + 1"}
+    edges: {next: wait_to_poll}
+
+  wait_to_poll:
+    type: WAIT_TIMER
+    duration: params.poll_interval
+    edges: {next: poll_restart}
+
+  # ---- it worked ----
+  check_result:
+    type: FETCH
+    calls:
+      health: {tool: instances.get_health, input: {account_id: ctx.account.account_id, instance_id: ctx.target.instance_id}, save_as: ctx.health}
+    edges: {next: tell_restarted, error: tell_restarted}
+
+  tell_restarted:
+    type: RESPOND
+    message: restarted
+    edges: {next: count_restart}
+
+  count_restart:
+    description: Every finished restart counts toward the cooldown, whoever asked for it
+    type: ACT
+    tool: engine.counter.increment
+    input: {namespace: "'instance.restarts'", subject: "'instance:' + ctx.target.instance_id", event_ref: ctx.operation.operation_id, window: duration(params.restart_window)}
+    idempotency_key: "ctx.operation.operation_id + ':counted'"
+    save_as: ctx.restarts
+    edges: {confirmed: another_instance, failed: another_instance, unknown: another_instance}
+
+  another_instance:
+    type: CONFIRM
+    prompt: another_instance
+    edges: {yes: clear_for_next, no: ask_feedback, timeout: done_restarted}
+
+  clear_for_next:
+    description: Forget this instance's facts so the next restart cannot reuse them
+    type: SET
+    set: {ctx.target: UNKNOWN, ctx.operation: UNKNOWN, ctx.finished_at: UNKNOWN, ctx.likely_cause: UNKNOWN}
+    edges: {next: load_instances}
+
+  # ---- it did not ----
+  record_failure:
+    type: ACT
+    tool: engine.counter.increment
+    input: {namespace: "'instance.restarts'", subject: "'instance:' + ctx.target.instance_id", event_ref: ctx.operation.operation_id, window: duration(params.restart_window)}
+    idempotency_key: "ctx.operation.operation_id + ':failed'"
+    save_as: ctx.restarts
+    edges: {confirmed: too_many, failed: too_many, unknown: tell_unverified}
+
+  too_many:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.restarts.count >= params.max_restarts", to: tell_resting_now}
+        - {to: choose_next}
+
+  choose_next:
+    type: CHOOSE
+    prompt: restart_failed
+    choices: [TRY_AGAIN, OPEN_TICKET, STOP]
+    choice_labels: next_label
+    save_as: ctx.after_failure
+    edges:
+      next:
+        - {when: "ctx.after_failure == 'TRY_AGAIN'", to: next_send}
+        - {when: "ctx.after_failure == 'OPEN_TICKET'", to: file_ticket}
+        - {to: done_not_restarted}
+
+  next_send:
+    type: SET
+    set: {ctx.sends: "ctx.sends + 1", ctx.polls: 0}
+    edges: {next: load_health}
+
+  file_ticket:
+    type: SUBGRAPH
+    graph: open_ticket@1
+    input:
+      account: ctx.account
+      instance_id: ctx.target.instance_id
+      problem: "'RESTART_FAILED'"
+      concern: "'restart requested: ' + ctx.cause"
+      findings: "'operation ' + ctx.operation.operation_id + ' failed'"
+    save_as: ctx.ticket
+    edges: {OPENED: done_ticket, REUSED: done_ticket, DECLINED: done_not_restarted, NOT_OPENED: done_not_restarted}
+
+  tell_not_sent:
+    type: RESPOND
+    message: not_sent
+    edges: {next: confirm_resend}
+
+  confirm_resend:
+    type: CONFIRM
+    prompt: confirm_resend
+    edges: {yes: sends_left, no: done_not_restarted}
+
+  sends_left:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.sends >= params.max_sends", to: handoff_unavailable}
+        - {to: next_send}
+
+  tell_resting:
+    type: RESPOND
+    message: resting
+    edges: {next: done_resting}
+
+  tell_resting_now:
+    type: RESPOND
+    message: resting_now
+    edges: {next: done_resting}
+
+  tell_unverified:
+    type: RESPOND
+    message: unverified
+    edges: {next: done_not_restarted}
+
+  # ---- close ----
+  ask_feedback:
+    type: SUBGRAPH
+    graph: collect_feedback@1
+    input: {topic: "'RESTART'", account_id: ctx.account.account_id}
+    edges: {DONE: done_restarted}
+
+  handoff_unavailable:
+    type: HANDOFF
+    queue: compute_operations
+    reason_codes: "['COMPUTE_API_UNAVAILABLE']"
+    summary: handoff_unavailable_summary
+    customer_message: handoff_unavailable_customer
+    sla: 15m
+    edges: {release: done_not_restarted, sla_breach: done_not_restarted}
+
+  handoff_stuck:
+    type: HANDOFF
+    queue: compute_operations
+    reason_codes: "['RESTART_NOT_CONFIRMED']"
+    summary: handoff_stuck_summary
+    customer_message: handoff_stuck_customer
+    sla: 10m
+    edges: {release: done_not_restarted, sla_breach: done_not_restarted}
+
+  done_restarted:     {type: COMPLETE, outcome: RESTARTED}
+  done_not_restarted: {type: COMPLETE, outcome: NOT_RESTARTED}
+  done_ticket:        {type: COMPLETE, outcome: TICKET_OPENED}
+  done_resting:       {type: COMPLETE, outcome: RESTARTS_LOCKED}
+  done_no_account:    {type: COMPLETE, outcome: NO_ACCOUNT}
+
+  expired_close:
+    type: RESPOND
+    message: expired
+    edges: {next: done_expired}
+
+  done_expired:       {type: COMPLETE, outcome: EXPIRED}
+
+policies:
+  cooldown:
+    output:
+      blocked: {type: bool}
+      until:   {type: datetime, required: false}
+      expired: {type: bool}
+    rules:
+      - id: C1_RESTING
+        when: "ctx.restarts.count >= params.max_restarts && now < ctx.restarts.last_event_at + duration(string(params.cooldown_minutes) + 'm')"
+        then: {blocked: true, until: "ctx.restarts.last_event_at + duration(string(params.cooldown_minutes) + 'm')", expired: false}
+      - id: C2_RESTED
+        when: "ctx.restarts.count >= params.max_restarts"
+        then: {blocked: false, expired: true}
+      - id: C3_FREE
+        when: "true"
+        then: {blocked: false, expired: false}
+    on_unknown: {blocked: true, expired: false}     # fail closed
+
+responses:
+  no_instances:
+    mode: TEMPLATE
+    text: {en: {default: "Your account has no GPU instances right now, so there is nothing to restart."}}
+  choose_instance:
+    mode: TEMPLATE
+    text: {en: {default: "Which instance should I restart?"}}
+  instance_option:
+    mode: TEMPLATE
+    text: {en: {default: "{{ item.name }} · {{ item.gpu_count }}× {{ item.gpu_type }} · {{ item.region }}"}}
+  health_summary:
+    mode: TEMPLATE
+    text:
+      en:
+        default: |
+          {{ ctx.target.name }} ({{ ctx.target.instance_id }}) is {{ ctx.health.status | lower }}.
+          Average GPU use: {{ ctx.health.average_utilisation_pct }}%
+          Hottest GPU: {{ ctx.health.max_temperature_c }} °C
+          {% if ctx.health.xid_error_count %}Driver errors today: {{ ctx.health.xid_error_count }}{% else %}No driver errors today{% endif %}
+          {% if ctx.recent is defined and ctx.recent | length > 0 %}Latest event: {{ ctx.recent[0].message }}{% endif %}
+  confirm_restart:
+    mode: TEMPLATE
+    text: {en: {default: "A restart stops every job on {{ ctx.target.name }}. Restart it now?"}}
+  ask_cause:
+    mode: TEMPLATE
+    text: {en: {default: "What made you ask for a restart?"}}
+  cause_label:
+    mode: TEMPLATE
+    text: {en: {default: "{{ {'DRIVER_ERROR': 'Driver errors', 'NOT_RESPONDING': 'It does not respond', 'SLOW': 'It is slow', 'PLANNED': 'Planned work'}[item] }}"}}
+  status_changed:
+    mode: TEMPLATE
+    text: {en: {default: "The instance changed while we talked. This is how it looks now."}}
+  status_unstable:
+    mode: TEMPLATE
+    text: {en: {default: "The instance keeps changing state, so I won't restart it now. Please try again in a few minutes."}}
+  restart_started:
+    mode: TEMPLATE
+    text: {en: {default: "The restart of {{ ctx.target.name }} has begun (operation {{ ctx.operation.operation_id }}). It usually takes five minutes."}}
+  in_progress:
+    mode: TEMPLATE
+    text: {en: {default: "Operation {{ ctx.operation.operation_id }} is still running. I'll write as soon as it ends; there is no need to restart again."}}
+  still_going:
+    mode: TEMPLATE
+    text: {en: {default: "The instance is still restarting. I'll keep checking."}}
+  restarted:
+    mode: TEMPLATE
+    text: {en: {default: "{{ ctx.target.name }} is back{% if ctx.finished_at is defined %} since {{ ctx.finished_at | datetime }}{% endif %}.{% if ctx.health is defined %} Hottest GPU: {{ ctx.health.max_temperature_c }} °C.{% endif %} You can start your jobs again."}}
+  another_instance:
+    mode: TEMPLATE
+    text: {en: {default: "Should I restart another instance?"}}
+  restart_failed:
+    mode: TEMPLATE
+    text: {en: {default: "The restart did not finish. What should we do next?"}}
+  next_label:
+    mode: TEMPLATE
+    text: {en: {default: "{{ {'TRY_AGAIN': 'Try again', 'OPEN_TICKET': 'Open a ticket', 'STOP': 'Leave it'}[item] }}"}}
+  not_sent:
+    mode: TEMPLATE
+    text: {en: {default: "I couldn't hand the restart of {{ ctx.target.name }} to the data centre just now."}}
+  confirm_resend:
+    mode: TEMPLATE
+    text: {en: {default: "Shall I try to send it once more?"}}
+  resting:
+    mode: TEMPLATE
+    text: {en: {default: "This instance was restarted {{ params.max_restarts }} times in a short while. Restarts open again at {{ ctx.cooldown.until | datetime }}."}}
+  resting_now:
+    mode: TEMPLATE
+    text: {en: {default: "That was restart {{ ctx.restarts.count }} of {{ params.max_restarts }}, so restarts pause for {{ params.cooldown_minutes }} minutes to protect the hardware."}}
+  unverified:
+    mode: TEMPLATE
+    text: {en: {default: "I can't check this instance's restart history, so I won't restart it now. Please try again shortly."}}
+  expired:
+    mode: TEMPLATE
+    text: {en: {default: "I didn't hear back, so I closed this restart request. Nothing more was sent. Write any time to start again."}}
+  handoff_unavailable_customer:
+    mode: TEMPLATE
+    text: {en: {default: "I can't reach the compute systems right now, so an operations engineer will take this over."}}
+  handoff_unavailable_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Compute API unavailable while restarting for {{ ctx.account.account_id }}{% if ctx.operation is defined %} (last operation {{ ctx.operation.operation_id }}){% endif %}."}}
+  handoff_stuck_customer:
+    mode: TEMPLATE
+    text: {en: {default: "The restart is taking longer than it should. Our data-centre team will look at the machine and write to you here."}}
+  handoff_stuck_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Operation {{ ctx.operation.operation_id }} still running after {{ ctx.polls }} checks."}}

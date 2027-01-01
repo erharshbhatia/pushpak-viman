@@ -1,0 +1,227 @@
+# Architecture contracts. These are the source of truth when prose and config disagree. Run: `make imports`.
+
+[importlinter]
+root_packages =
+    engine
+    connectors_builtin
+    connectors_gpucloud
+    mock_gpucloud
+    simulator
+include_external_packages = True
+contract_types =
+    protected_if_present: scripts.importlinter_contracts.PresentOnlyProtectedContract
+    vendor_subpackage: scripts.importlinter_contracts.VendorSubpackageContract
+    forbidden_if_present: scripts.importlinter_contracts.PresentOnlyForbiddenContract
+
+[importlinter:contract:layers]
+name = Engine layers point inward (entrypoints -> application -> domain; only bootstrap wires)
+type = layers
+layers =
+    engine.bootstrap
+    engine.entrypoints
+    engine.application
+    engine.domain
+exhaustive = False
+
+[importlinter:contract:domain-pure]
+name = Domain is pure: no I/O, vendors, adapters, settings, or logging
+type = forbidden_if_present
+source_modules =
+    engine.domain
+forbidden_modules =
+    engine.persistence
+    engine.observability
+    engine.settings
+    engine.models
+    engine.tools
+    engine.channels
+    engine.events
+    sqlalchemy
+    psycopg
+    alembic
+    pydantic_settings
+    structlog
+    fastapi
+    httpx
+    google
+
+[importlinter:contract:persistence-ports]
+name = Persistence ports import only the domain
+type = forbidden_if_present
+source_modules =
+    engine.persistence.ports
+forbidden_modules =
+    engine.persistence.postgres
+    engine.persistence.memory
+    engine.observability
+    engine.settings
+    sqlalchemy
+    psycopg
+    fastapi
+    httpx
+    google
+
+[importlinter:contract:r1-sql-only-in-postgres]
+name = Only engine.persistence.postgres imports sqlalchemy / psycopg / alembic (migrations/ is an Alembic script dir, not a package)
+type = protected_if_present
+protected_modules =
+    sqlalchemy
+    psycopg
+    alembic
+allowed_importers =
+    engine.persistence.postgres
+
+[importlinter:contract:r2-implementations-only-in-bootstrap]
+name = Only engine.bootstrap picks persistence implementations
+type = protected_if_present
+protected_modules =
+    engine.persistence.postgres
+    engine.persistence.memory
+allowed_importers =
+    engine.bootstrap
+
+[importlinter:contract:vendor-google]
+name = Vendor isolation: google.* only in the two model adapters
+type = protected_if_present
+protected_modules =
+    google
+allowed_importers =
+    engine.models.genai_client
+    engine.models.adk_agent_runner
+
+[importlinter:contract:vendor-aiokafka]
+name = Vendor isolation: aiokafka only in engine.channels.kafka.aiokafka_broker
+type = protected_if_present
+protected_modules =
+    aiokafka
+allowed_importers =
+    engine.channels.kafka.aiokafka_broker
+
+[importlinter:contract:vendor-genai]
+name = Vendor isolation: google.genai only in engine.models.genai_client
+type = vendor_subpackage
+package = google
+subpackage = genai
+allowed_importers =
+    engine.models.genai_client
+
+[importlinter:contract:vendor-adk]
+name = Vendor isolation: google.adk only in engine.models.adk_agent_runner
+type = vendor_subpackage
+package = google
+subpackage = adk
+allowed_importers =
+    engine.models.adk_agent_runner
+
+[importlinter:contract:vendor-langfuse]
+name = Vendor isolation: langfuse / opentelemetry only in the Langfuse tracing adapter
+type = protected_if_present
+protected_modules =
+    langfuse
+    opentelemetry
+allowed_importers =
+    engine.observability.langfuse_tracer
+
+[importlinter:contract:tracer-adapter-in-bootstrap]
+name = Only bootstrap picks the Langfuse tracer adapter
+type = protected_if_present
+protected_modules =
+    engine.observability.langfuse_tracer
+allowed_importers =
+    engine.bootstrap
+
+[importlinter:contract:nodes-no-storage]
+name = Node executors never touch storage
+type = forbidden
+source_modules =
+    engine.nodes
+forbidden_modules =
+    engine.persistence
+
+[importlinter:contract:engine-generic]
+name = Engine and builtin connectors never import tenant code, mocks, or the simulator
+type = forbidden
+source_modules =
+    engine
+    connectors_builtin
+forbidden_modules =
+    connectors_gpucloud
+    mock_gpucloud
+    simulator
+
+[importlinter:contract:connector-scenario-independent]
+name = Tenant connectors never import the mock or HTTP framework
+type = forbidden
+source_modules =
+    connectors_gpucloud
+forbidden_modules =
+    mock_gpucloud
+    fastapi
+
+[importlinter:contract:vendor-cel]
+name = Vendor isolation: celpy / lark only in the CEL adapter modules
+type = protected_if_present
+protected_modules =
+    celpy
+    lark
+allowed_importers =
+    engine.expr.cel_adapter
+    engine.expr.cel_analysis
+    engine.expr.cel_tree
+    engine.expr.cel_values
+
+[importlinter:contract:graph-adapters-in-bootstrap]
+name = Only bootstrap picks the expression and template adapters
+type = protected_if_present
+protected_modules =
+    engine.expr.cel_adapter
+    engine.graph.jinja_syntax
+allowed_importers =
+    engine.bootstrap
+
+[importlinter:contract:model-adapters-in-bootstrap]
+name = Only bootstrap picks the model adapters; the ADK adapter reuses the genai request builders
+type = protected_if_present
+protected_modules =
+    engine.models.genai_client
+    engine.models.adk_agent_runner
+allowed_importers =
+    engine.bootstrap
+    engine.models.adk_agent_runner
+
+[importlinter:contract:walker-pure]
+name = The walker and node context never touch storage (the durable runtime persists)
+type = forbidden
+source_modules =
+    engine.runtime.walker
+    engine.runtime.context
+    engine.runtime.follow
+    engine.runtime.visit_effects
+    engine.runtime.pauses
+    engine.runtime.frames
+    engine.runtime.matching
+    engine.runtime.checkpoints
+forbidden_modules =
+    engine.persistence
+    engine.runtime.durable
+
+[importlinter:contract:nodes-not-runtime]
+name = Node executors depend on NodeContext, never on the runtime that implements it
+type = forbidden
+source_modules =
+    engine.nodes
+forbidden_modules =
+    engine.runtime
+
+[importlinter:contract:vendor-httpx]
+name = Vendor isolation: in the engine, httpx only in the tool gateway's HTTP stage and the Gemini adapter
+type = protected_if_present
+protected_modules =
+    httpx
+allowed_importers =
+    engine.tools.http
+    engine.models.genai_client
+    connectors_gpucloud.**
+    connectors_builtin.**
+    mock_gpucloud.**
+    simulator.**

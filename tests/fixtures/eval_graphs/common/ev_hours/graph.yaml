@@ -1,0 +1,38 @@
+# Eval fixture: answers at once and ends (a request that finishes in one turn).
+graph:
+  id: ev_hours
+  version: 1
+  kind: ROOT
+  title: Opening hours
+
+intents:
+  - id: EV_HOURS
+    description: The customer asks when the office is open or how to reach it
+    examples: {en: ["when are you open"]}
+    buttons: [menu.ev_hours]
+
+requires:
+  channels: [CLI]
+
+context: {}
+
+entry: tell
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done
+
+nodes:
+  tell:
+    type: INFORM
+    message: hours
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: TOLD
+
+responses:
+  hours:
+    mode: TEMPLATE
+    text: {en: {default: "We are open Monday to Saturday, 9 am to 6 pm."}}

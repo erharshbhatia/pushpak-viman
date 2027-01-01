@@ -1,0 +1,416 @@
+# diagnose_gpu_issue@1: find out why a GPU instance misbehaves. A handmade UI fixture.
+# Reads the customer's words, picks the instance, rules out a known incident, compares what the
+# telemetry says, and sends the customer to one of two checks. What stays open becomes a ticket.
+graph:
+  id: diagnose_gpu_issue
+  version: 1
+  kind: ROOT
+  title: Diagnose a GPU problem
+  description: Find the cause of slow, failing or unreachable GPUs from telemetry, then fix it or open a ticket
+  owner: gpu-support
+  connectors: [gpucloud]
+
+intents:
+  - id: GPU_PROBLEM
+    description: Customer reports slow, failing, overheating or unreachable GPUs
+    examples:
+      en: ["my training job is slow", "CUDA out of memory all the time", "one GPU disappeared",
+           "the GPUs are throttling", "nvidia-smi shows an ECC error"]
+      hi: ["mera GPU bahut slow chal raha hai"]
+    buttons: [menu.gpu_problem]
+
+requires:
+  channels: [WEB, WHATSAPP, CLI]
+
+params:
+  event_hours: 24
+  busy_pct: 85
+  max_name_tries: 3
+
+types:
+  EvidenceRef:
+    fields:
+      tool_call_id: {type: string}
+      shows:        {type: string}
+  Finding:
+    fields:
+      cause:    {type: string}
+      evidence: {type: list<local.EvidenceRef>}
+  Symptom:
+    fields:
+      kind:        {type: "enum[SLOW, ERRORS, UNREACHABLE, OTHER]"}
+      instance_id: {type: string, required: false}
+      confidence:  {type: decimal}
+  Triage:
+    fields:
+      route: {type: "enum[MEMORY, SLOWDOWN, ENGINEER]"}
+      basis: {type: string}
+  CheckResult:
+    fields:
+      problem:  {type: string, required: false}
+      answers:  {type: string, required: false}
+      findings: {type: string, required: false}
+  TicketResult:
+    fields:
+      ticket_id: {type: string, required: false}
+      status:    {type: string, required: false}
+
+context:
+  complaint:  {type: string,                  source: CUSTOMER}
+  symptom:    {type: local.Symptom,           source: MODEL}
+  account:    {type: gpucloud.Account,        source: ENTERPRISE}
+  instances:  {type: list<gpucloud.Instance>, source: ENTERPRISE, freshness: NEAR}
+  instance_id: {type: string,                 source: CUSTOMER}
+  target:     {type: gpucloud.Instance,       source: ENTERPRISE}
+  health:     {type: gpucloud.InstanceHealth, source: ENTERPRISE}
+  events:     {type: list<gpucloud.InstanceEvent>, source: ENTERPRISE, freshness: NEAR}
+  incidents:  {type: list<gpucloud.Incident>, source: ENTERPRISE, freshness: NEAR}
+  articles:   {type: list<gpucloud.KnowledgeArticle>, source: ENTERPRISE}
+  incident:   {type: gpucloud.Incident,       source: ENTERPRISE}
+  busy:       {type: bool,                    source: CUSTOMER}
+  route:      {type: local.Triage,            source: COMPUTED}
+  finding:    {type: local.Finding,           source: MODEL}
+  result:     {type: local.CheckResult,       source: COMPUTED}
+  ticket:     {type: local.TicketResult,      source: COMPUTED}
+
+entry: keep_words
+
+defaults:
+  prompt_ttl: 24h
+  on_prompt_expired: expired_close
+
+nodes:
+  # ---- the customer's words ----
+  keep_words:
+    type: SET
+    set: {ctx.complaint: "has(turn.text) && size(turn.text) > 0 ? turn.text : 'GPU problem (menu button)'"}
+    edges: {next: read_symptom}
+
+  read_symptom:
+    type: EXTRACT
+    description: What goes wrong, and the instance if the customer named one
+    from: ctx.complaint
+    prompt: read_symptom
+    schema: local.Symptom
+    min_confidence: 0.5
+    save_as: ctx.symptom
+    edges: {next: find_customer, low_confidence: find_customer, error: find_customer}
+
+  find_customer:
+    type: SUBGRAPH
+    graph: find_account@1
+    input: {purpose: "'DIAGNOSE'"}
+    save_as: ctx
+    edges: {FOUND: load_instances, NOT_FOUND: done_no_account}
+
+  # ---- which instance ----
+  load_instances:
+    type: FETCH
+    calls:
+      instances: {tool: instances.list, input: {account_id: ctx.account.account_id}, save_as: ctx.instances}
+    edges: {next: named_instance, error: handoff_no_data}
+
+  named_instance:
+    type: BRANCH
+    description: The first message already named an instance the account has
+    edges:
+      next:
+        - {when: "has(ctx.symptom.instance_id) && ctx.instances.exists(i, i.instance_id == ctx.symptom.instance_id)", to: use_named}
+        - {to: ask_instance}
+
+  use_named:
+    type: SET
+    set: {ctx.instance_id: "has(ctx.symptom.instance_id) ? ctx.symptom.instance_id : UNKNOWN"}
+    edges: {next: pick_target}
+
+  ask_instance:
+    type: COLLECT
+    prompt: ask_instance
+    retry_prompts: {2: ask_instance_retry}
+    slot:
+      name: instance_id
+      type: string
+      extract: auto
+      pattern: "gpu-[a-z]{3}-\\d{2}"
+      validate: "value.matches('^gpu-[a-z]{3}-[0-9]{2}$')"
+    max_attempts: params.max_name_tries
+    save_as: ctx.instance_id
+    edges: {next: reload_instances, exhausted: handoff_no_instance}
+
+  reload_instances:
+    type: FETCH
+    description: The answer may come hours later, so the list is read again
+    calls:
+      instances: {tool: instances.list, input: {account_id: ctx.account.account_id}, save_as: ctx.instances}
+    edges: {next: owns_instance, error: handoff_no_data}
+
+  owns_instance:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.instances.exists(i, i.instance_id == ctx.instance_id)", to: pick_target}
+        - {to: ask_instance}
+
+  pick_target:
+    type: SET
+    set: {ctx.target: "ctx.instances.filter(i, i.instance_id == ctx.instance_id)[0]"}
+    edges: {next: load_facts}
+
+  # ---- everything the checks need, read once ----
+  load_facts:
+    type: FETCH
+    calls:
+      health:    {tool: instances.get_health,    input: {account_id: ctx.account.account_id, instance_id: ctx.target.instance_id}, save_as: ctx.health}
+      events:    {tool: instances.list_events,   input: {account_id: ctx.account.account_id, instance_id: ctx.target.instance_id, hours: params.event_hours}, save_as: ctx.events}
+      incidents: {tool: incidents.list_active,   input: {region: ctx.target.region}, save_as: ctx.incidents}
+      articles:  {tool: knowledge.search,        input: {query: ctx.complaint}, save_as: ctx.articles, optional: true}
+    deadline: 4s
+    edges: {next: known_incident, error: handoff_no_data}
+
+  # ---- a known incident explains it: no diagnosis, no ticket ----
+  known_incident:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.incidents.exists(n, ctx.target.gpu_type in n.affected_gpu_types)", to: pick_incident}
+        - {to: ask_busy}
+
+  pick_incident:
+    type: SET
+    set: {ctx.incident: "ctx.incidents.filter(n, ctx.target.gpu_type in n.affected_gpu_types)[0]"}
+    edges: {next: tell_incident}
+
+  tell_incident:
+    type: RESPOND
+    message: incident
+    edges: {next: done_incident}
+
+  # ---- one question, then a decision in code ----
+  ask_busy:
+    type: CONFIRM
+    prompt: ask_busy
+    edges: {yes: was_busy, no: was_idle}
+
+  was_busy:
+    type: SET
+    set: {ctx.busy: true}
+    edges: {next: triage}
+
+  was_idle:
+    type: SET
+    set: {ctx.busy: false}
+    edges: {next: triage}
+
+  triage:
+    type: DECIDE
+    policy: triage
+    save_as: ctx.route
+    edges: {next: route_check, unknown: investigate}
+
+  route_check:
+    type: BRANCH
+    switch: ctx.route.route
+    edges:
+      MEMORY: memory_check
+      SLOWDOWN: slowdown_check
+      default: investigate
+
+  memory_check:
+    type: SUBGRAPH
+    graph: check_memory_errors@1
+    input: {target: ctx.target, health: ctx.health}
+    save_as: ctx.result
+    edges: {FIXED: tell_summary, NEEDS_TICKET: open_ticket, UNCLEAR: open_review, NOT_MEMORY: slowdown_check}
+
+  slowdown_check:
+    type: SUBGRAPH
+    graph: check_slowdown@1
+    input: {target: ctx.target, health: ctx.health}
+    save_as: ctx.result
+    edges: {FIXED: tell_summary, NEEDS_TICKET: open_ticket, UNCLEAR: open_review}
+
+  tell_summary:
+    type: RESPOND
+    message: summary
+    edges: {next: done_fixed}
+
+  # ---- one ticket with what was checked ----
+  open_ticket:
+    type: SUBGRAPH
+    graph: open_ticket@1
+    input:
+      account: ctx.account
+      instance_id: ctx.target.instance_id
+      problem: ctx.result.problem
+      concern: ctx.complaint
+      findings: ctx.result.findings
+      answers: ctx.result.answers
+    save_as: ctx.ticket
+    edges: {OPENED: done_ticket, REUSED: done_reused, DECLINED: done_declined, NOT_OPENED: done_with_engineer}
+
+  open_review:
+    type: SUBGRAPH
+    graph: open_ticket@1
+    input:
+      account: ctx.account
+      instance_id: ctx.target.instance_id
+      problem: "'ENGINEER_REVIEW'"
+      concern: ctx.complaint
+      findings: ctx.result.findings
+      answers: ctx.result.answers
+    save_as: ctx.ticket
+    edges: {OPENED: done_review, REUSED: done_reused, DECLINED: done_declined, NOT_OPENED: done_with_engineer}
+
+  # ---- no rule names a cause: the AI may look further, within limits, and only reads ----
+  investigate:
+    type: AGENT
+    description: Compares recent events with the help articles; whatever it finds goes to an engineer
+    goal: investigate
+    input:
+      instance_id: ctx.target.instance_id
+      complaint: ctx.complaint
+    tools:
+      - tool: instances.get_health
+        bind: {account_id: ctx.account.account_id, instance_id: ctx.target.instance_id}
+      - tool: instances.list_events
+        bind: {account_id: ctx.account.account_id, instance_id: ctx.target.instance_id}
+      - knowledge.search
+    max_iterations: 6
+    token_budget: 30000
+    timeout: 45s
+    output:
+      cause:    {type: string}
+      evidence: {type: list<local.EvidenceRef>}
+    save_as: ctx.finding
+    edges: {next: tell_finding, error: tell_engineer}
+
+  tell_finding:
+    type: RESPOND
+    message: finding
+    edges: {next: open_unsorted}
+
+  tell_engineer:
+    type: RESPOND
+    message: engineer
+    edges: {next: open_unsorted}
+
+  open_unsorted:
+    type: SUBGRAPH
+    graph: open_ticket@1
+    input:
+      account: ctx.account
+      instance_id: ctx.target.instance_id
+      problem: "'ENGINEER_REVIEW'"
+      concern: ctx.complaint
+      findings: "'status ' + ctx.health.status + ', use ' + string(ctx.health.average_utilisation_pct) + '%, hottest ' + string(ctx.health.max_temperature_c) + ' C, driver errors ' + string(ctx.health.xid_error_count) + (has(ctx.finding) ? '; likely cause: ' + ctx.finding.cause : '')"
+      answers: "has(ctx.busy) ? (ctx.busy ? 'a job was running' : 'no job was running') : 'not asked'"
+    save_as: ctx.ticket
+    edges: {OPENED: done_review, REUSED: done_reused, DECLINED: done_declined, NOT_OPENED: done_with_engineer}
+
+  # ---- people ----
+  handoff_no_data:
+    type: HANDOFF
+    queue: gpu_support
+    reason_codes: "['TELEMETRY_UNAVAILABLE']"
+    summary: no_data_summary
+    customer_message: no_data_customer
+    sla: 15m
+    edges: {release: done_with_engineer, sla_breach: done_with_engineer}
+
+  handoff_no_instance:
+    type: HANDOFF
+    queue: gpu_support
+    reason_codes: "['INSTANCE_UNCLEAR']"
+    summary: no_instance_summary
+    customer_message: no_instance_customer
+    sla: 15m
+    edges: {release: done_with_engineer, sla_breach: done_with_engineer}
+
+  # ---- ends ----
+  done_fixed:         {type: COMPLETE, outcome: FIXED}
+  done_incident:      {type: COMPLETE, outcome: KNOWN_INCIDENT}
+  done_ticket:        {type: COMPLETE, outcome: TICKET_OPENED}
+  done_reused:        {type: COMPLETE, outcome: TICKET_REUSED}
+  done_review:        {type: COMPLETE, outcome: ENGINEER_REVIEW}
+  done_declined:      {type: COMPLETE, outcome: DECLINED}
+  done_with_engineer: {type: COMPLETE, outcome: WITH_ENGINEER}
+  done_no_account:    {type: COMPLETE, outcome: NO_ACCOUNT}
+
+  expired_close:
+    type: RESPOND
+    message: expired
+    edges: {next: done_expired}
+
+  done_expired:       {type: COMPLETE, outcome: EXPIRED}
+
+policies:
+  triage:
+    output:
+      route: {type: "enum[MEMORY, SLOWDOWN, ENGINEER]"}
+      basis: {type: string}
+    rules:
+      - id: T1_MEMORY_ERRORS
+        when: "ctx.health.ecc_uncorrected_total > 0 || ctx.health.xid_error_count > 0"
+        then: {route: "'MEMORY'", basis: "'the driver or the GPU memory reported errors'"}
+      - id: T2_TOO_HOT
+        when: "ctx.health.thermal_throttling || ctx.health.max_temperature_c > ctx.health.max_safe_temperature_c"
+        then: {route: "'SLOWDOWN'", basis: "'a GPU lowers its clocks because of heat'"}
+      - id: T3_IDLE_WHILE_BUSY
+        when: "ctx.busy && ctx.health.average_utilisation_pct < params.busy_pct"
+        then: {route: "'SLOWDOWN'", basis: "'the job runs but the GPUs wait'"}
+      - id: T4_NOTHING_STANDS_OUT
+        when: "true"
+        then: {route: "'ENGINEER'", basis: "'telemetry looks normal'"}
+    on_unknown: {route: "'ENGINEER'", basis: "'telemetry is incomplete'"}
+
+responses:
+  ask_instance:
+    mode: TEMPLATE
+    text: {en: {default: "Which instance has the problem? The ID looks like gpu-nil-01."}}
+  ask_instance_retry:
+    mode: TEMPLATE
+    text: {en: {default: "I can't find that instance in your account. You have {{ ctx.instances | length }}; copy the ID from your dashboard, please."}}
+  incident:
+    mode: TEMPLATE
+    text: {en: {default: "This is a known incident in {{ ctx.incident.region }}: {{ ctx.incident.title }}. It began {{ ctx.incident.started_at | datetime }}. You don't need a ticket; the team is on it."}}
+  ask_busy:
+    mode: TEMPLATE
+    text: {en: {default: "{{ ctx.target.name }} is at {{ ctx.health.average_utilisation_pct }}% GPU use and {{ ctx.health.max_temperature_c }} °C. Is a job running on it right now?"}}
+  summary:
+    mode: LLM_PHRASED
+    instructions: >
+      In one or two short sentences, say what was found on the instance and that it is solved. Use
+      only the evidence and add no new advice.
+    evidence: [ctx.route, ctx.result, ctx.target.name]
+    fallback: {en: {default: "To sum up: {{ ctx.route.basis }}, and it is solved now."}}
+  finding:
+    mode: TEMPLATE
+    text: {en: {default: "The most likely cause is: {{ ctx.finding.cause }}. An engineer should confirm it."}}
+  engineer:
+    mode: TEMPLATE
+    text: {en: {default: "The telemetry doesn't show a clear cause, so I won't guess. An engineer should look at it."}}
+  no_data_customer:
+    mode: TEMPLATE
+    text: {en: {default: "I can't read the instance data right now. A GPU engineer will continue here."}}
+  no_data_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Telemetry unavailable for {{ ctx.account.account_id }}. Customer said: {{ ctx.complaint }}"}}
+  no_instance_customer:
+    mode: TEMPLATE
+    text: {en: {default: "Let me bring in an engineer who can find the right instance with you."}}
+  no_instance_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Instance unclear after {{ params.max_name_tries }} tries, account {{ ctx.account.account_id }}. Customer said: {{ ctx.complaint }}"}}
+  expired:
+    mode: TEMPLATE
+    text: {en: {default: "I closed this check because I didn't hear back. Write again whenever you like."}}
+
+prompts:
+  investigate: |
+    Find the most likely cause of the problem on this GPU instance. Read its health and its recent
+    events, then look for a help article that fits what you see. State one cause in plain words
+    and cite the tool calls that support it. If nothing supports a cause, say that it is unknown.
+  read_symptom: |
+    A customer of a GPU cloud describes a problem. Say whether it is about speed (SLOW), errors in
+    a job or driver (ERRORS), an instance that cannot be reached (UNREACHABLE) or something else
+    (OTHER). Fill instance_id only when the text contains one. Confidence is 0 to 1.

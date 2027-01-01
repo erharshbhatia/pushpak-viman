@@ -1,0 +1,29 @@
+# Harness tests for per-answer exits: buttons only, so no turn needs a model.
+scenarios:
+  - id: A1
+    title: STOP follows its own exit, choice.STOP
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: SIM_PICK}
+      - expect: {status: AWAITING_INPUT, cursor: ask, says: ["Retry, change or stop?"]}
+      - user: {button: STOP}
+      - expect: {status: COMPLETED, last_edge: choice.STOP, says: ["Stopping here."], ctx: {pick: STOP}}
+    assert:
+      outcome: DONE
+      visited: [ask, tell_stop]
+      visit_count: {tell_retry: 0, tell_change: 0}
+
+  - id: A2
+    title: CHANGE has no exit of its own and follows next
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: SIM_PICK}
+      - user: {button: CHANGE}
+      - expect: {status: COMPLETED, last_edge: next, says: ["Changing it."], ctx: {pick: CHANGE}}
+    assert:
+      outcome: DONE
+      visited: [ask, tell_change]

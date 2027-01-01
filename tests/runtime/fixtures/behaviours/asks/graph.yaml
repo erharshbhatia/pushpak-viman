@@ -1,0 +1,51 @@
+# Questions: COLLECT attempts across a business-error loop (ID-6), a node-level prompt_ttl
+# with a timeout edge, and a CONFIRM that expires to defaults.on_prompt_expired.
+graph: {id: asks, version: 1, kind: ROOT, title: Questions}
+intents:
+  - {id: asks, description: Questions, examples: {en: ["ask me"]}}
+context:
+  code:  {type: string, source: CUSTOMER}
+  extra: {type: string, source: CUSTOMER}
+entry: ask_code
+defaults: {prompt_ttl: 1h, on_prompt_expired: expired}
+nodes:
+  ask_code:
+    type: COLLECT
+    prompt: ask_code
+    retry_prompts: {2: ask_code_2, 3: ask_code_3}
+    slot: {name: code, type: string}
+    max_attempts: 3
+    save_as: ctx.code
+    edges: {next: check_code, exhausted: too_many}
+  check_code:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.code == 'ok'", to: quick}
+        - {to: ask_code}
+  quick:
+    type: COLLECT
+    prompt: quick
+    prompt_ttl: 5m
+    slot: {name: extra, type: string}
+    max_attempts: 1
+    save_as: ctx.extra
+    edges: {next: sure, exhausted: too_many, timeout: quick_timeout}
+  sure:
+    type: CONFIRM
+    prompt: sure
+    edges: {"yes": done, "no": done}
+  quick_timeout: {type: RESPOND, message: late, edges: {next: done_late}}
+  done: {type: COMPLETE, outcome: DONE}
+  done_late: {type: COMPLETE, outcome: LATE}
+  too_many: {type: COMPLETE, outcome: TOO_MANY}
+  expired: {type: RESPOND, message: expired, edges: {next: closed}}
+  closed: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask_code: {mode: TEMPLATE, text: {en: {default: "Code?"}}}
+  ask_code_2: {mode: TEMPLATE, text: {en: {default: "Code, second try?"}}}
+  ask_code_3: {mode: TEMPLATE, text: {en: {default: "Code, last try?"}}}
+  quick: {mode: TEMPLATE, text: {en: {default: "Anything else?"}}}
+  sure: {mode: TEMPLATE, text: {en: {default: "Sure?"}}}
+  late: {mode: TEMPLATE, text: {en: {default: "Too slow."}}}
+  expired: {mode: TEMPLATE, text: {en: {default: "Your question expired."}}}

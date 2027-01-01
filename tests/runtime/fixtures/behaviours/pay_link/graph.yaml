@@ -1,0 +1,32 @@
+# An INFORM that carries a link, a node that can crash, then an event wait.
+graph: {id: pay_link, version: 1, kind: ROOT, title: Pay by link}
+intents:
+  - {id: pay_link, description: Pay by link, examples: {en: ["pay"]}}
+params:
+  event_wait: 1h
+context:
+  event: {type: "map<string, string>", source: ENTERPRISE}
+  prepared: {type: bool, source: COMPUTED}
+entry: send_link
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+nodes:
+  send_link: {type: INFORM, message: link, edges: {next: prepare}}
+  prepare:
+    type: SET
+    set: {ctx.prepared: "true"}
+    edges: {next: await_payment}
+  await_payment:
+    type: WAIT_EVENT
+    description: waiting for the payment
+    source: callback
+    key: "'ref-1'"
+    timeout: params.event_wait
+    save_as: ctx.event
+    edges: {next: paid, timeout: gave_up}
+  paid: {type: RESPOND, message: thanks, edges: {next: done}}
+  gave_up: {type: COMPLETE, outcome: TIMED_OUT}
+  done: {type: COMPLETE, outcome: PAID}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  link: {mode: TEMPLATE, text: {en: {default: "Pay here: https://pay.example/ref-1"}}}
+  thanks: {mode: TEMPLATE, text: {en: {default: "Payment received."}}}

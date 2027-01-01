@@ -1,0 +1,46 @@
+# Keyed-wait tests: an action whose tool declares a callback runs twice (the first wait times out),
+# so two references of one source are live in the traversal. Each wait names its key.
+graph: {id: ticket_retry, version: 1, kind: ROOT, title: Open a ticket and retry once, connectors: [acme]}
+intents:
+  - {id: ticket_retry, description: Open a ticket and wait for its update, examples: {en: ["open a ticket"]}}
+context:
+  ticket: {type: acme.Opened, source: ENTERPRISE}
+  callback: {type: "map<string, string>", source: ENTERPRISE}
+entry: open_first
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+nodes:
+  open_first:
+    type: ACT
+    tool: tickets.open
+    input: {subject: "'node offline'"}
+    idempotency_key: "'open:1:' + traversal.id"
+    save_as: ctx.ticket
+    edges: {confirmed: await_first, failed: not_opened, unknown: not_opened}
+  await_first:
+    type: WAIT_EVENT
+    source: order_callback
+    key: ctx.ticket.reference_id
+    timeout: 1h
+    hints: [order_hint]
+    save_as: ctx.callback
+    edges: {next: got_update, timeout: open_second, hint.order_hint: hinted}
+  open_second:
+    type: ACT
+    tool: tickets.open
+    input: {subject: "'node offline again'"}
+    idempotency_key: "'open:2:' + traversal.id"
+    save_as: ctx.ticket
+    edges: {confirmed: await_second, failed: not_opened, unknown: not_opened}
+  await_second:
+    type: WAIT_EVENT
+    source: order_callback
+    key: ctx.ticket.reference_id
+    timeout: 1h
+    hints: [order_hint]
+    save_as: ctx.callback
+    edges: {next: got_update, timeout: gave_up, hint.order_hint: hinted}
+  got_update: {type: COMPLETE, outcome: RECEIVED}
+  hinted: {type: COMPLETE, outcome: HINTED}
+  gave_up: {type: COMPLETE, outcome: TIMED_OUT}
+  not_opened: {type: COMPLETE, outcome: NOT_OPENED}
+  expired: {type: COMPLETE, outcome: EXPIRED}

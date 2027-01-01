@@ -1,0 +1,22 @@
+# Rule fixture: v027_unknown_channel (warnings: `Chatbot` is no channel and the `WhatsApp`
+# wording is never chosen; `WEB` and `whatsapp` are fine). The graph stays valid.
+graph: {id: main, version: 1, kind: ROOT, title: v027_unknown_channel}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+requires:
+  channels: [WEB, Chatbot]
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+entry: ask
+nodes:
+  ask:
+    type: CONFIRM
+    prompt: ask
+    edges: {yes: done, no: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask:
+    mode: TEMPLATE
+    text: {en: {default: "Hello?", whatsapp: "Hi?", WhatsApp: "Hey?"}}

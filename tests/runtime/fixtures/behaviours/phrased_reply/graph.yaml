@@ -1,0 +1,25 @@
+# A turn answers a question, and the INFORM it reaches is LLM_PHRASED.
+graph: {id: phrased_reply, version: 1, kind: ROOT, title: Phrased reply}
+intents:
+  - {id: phrased_reply, description: Phrased reply, examples: {en: ["explain"]}}
+context:
+  code: {type: string, source: CUSTOMER}
+entry: ask_code
+defaults: {prompt_ttl: 24h, on_prompt_expired: done}
+nodes:
+  ask_code:
+    type: COLLECT
+    prompt: ask_code
+    slot: {name: code, type: string}
+    max_attempts: 1
+    save_as: ctx.code
+    edges: {next: explain, exhausted: done}
+  explain: {type: INFORM, message: explain, edges: {next: done}}
+  done: {type: COMPLETE, outcome: DONE}
+responses:
+  ask_code: {mode: TEMPLATE, text: {en: {default: "Code?"}}}
+  explain:
+    mode: LLM_PHRASED
+    instructions: Tell the customer their code was received, in a friendly way.
+    evidence: [ctx.code]
+    fallback: {en: {default: "Code received."}}

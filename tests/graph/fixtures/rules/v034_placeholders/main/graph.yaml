@@ -1,0 +1,28 @@
+# Rule fixture: v034_placeholders (warnings: builder placeholders left in: an unnamed way to
+# start, a language name typed instead of a code, an empty param, placeholder names; the graph
+# stays valid).
+graph: {id: main, version: 1, kind: ROOT, title: v034_placeholders}
+intents:
+  - id: NEW_INTENT
+    description: Customer reports a broken instance
+    examples: {en: ["my instance is broken"], Hindi: ["mera instance kharab hai"]}
+params:
+  param: 3
+  limit: ""
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+entry: ask
+nodes:
+  ask:
+    type: CONFIRM
+    prompt: ask
+    edges: {yes: tell, no: done}
+  tell: {type: INFORM, message: response, edges: {next: done}}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask:
+    mode: TEMPLATE
+    text:
+      en: {default: "Up to {{ params.param }} tries, {{ params.limit }}?"}
+      en_2: {default: "Hello?"}
+  response: {mode: TEMPLATE, text: {en: {default: "Noted."}}}

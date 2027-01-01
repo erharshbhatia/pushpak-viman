@@ -1,0 +1,619 @@
+# renew_reservation@1: renew a reservation that ends soon, or reserve new GPU hours.
+# Engine test data for the test tenant (`tests/reserve`), and the richest graph here: pinned
+# subgraphs, a lockout policy, a price quoted again before every write, a confirmed write that
+# is correlated with its callback, a hint source, status polling, retries and two handoffs.
+graph:
+  id: renew_reservation
+  version: 1
+  kind: ROOT
+  title: Renew a reservation
+  description: Renew reserved GPU capacity that ends soon, or reserve new GPU hours
+  owner: capacity-team
+  connectors: [reserve]
+
+intents:
+  - id: RENEW_RESERVATION
+    description: Customer wants to renew a GPU reservation, extend it, or reserve more hours
+    examples:
+      en: ["I want to renew my reservation", "extend my GPU reservation",
+           "keep my A100s for another month", "renew the cluster booking",
+           "my reservation is ending, renew it", "how do I extend my reservation",
+           "reserve more GPU hours", "book GPU hours for next month"]
+      hi: ["mujhe reservation renew karna hai", "GPU booking aage badhani hai"]
+      bn: ["ami reservation renew korte chai"]
+    buttons: [menu.renew_reservation]
+
+requires:
+  assurance: L1
+  channels: [WEB, WHATSAPP, CLI]
+
+params:
+  max_rejections: 3
+  lockout_minutes: 30
+  rejection_window: 24h          # older rejections don't count toward the lockout
+  approval_wait: 16m
+  max_request_attempts: 3        # bounds the retry loop when the request itself keeps failing
+  status_poll_interval: 2m
+  status_poll_max: 5
+  max_requotes: 2                # bounds asking again when the price keeps changing
+  max_hours: 10000
+
+types:
+  LockDecision:
+    fields:
+      locked: {type: bool}
+      until:  {type: datetime, required: false}
+      reset:  {type: bool}
+
+context:
+  account:        {type: reserve.Account,              source: ENTERPRISE}
+  lock:           {type: engine.Counter,               source: COMPUTED}
+  lock_decision:  {type: local.LockDecision,           source: COMPUTED}
+  due:            {type: list<reserve.DueReservation>, source: ENTERPRISE, freshness: REALTIME}
+  selected:       {type: reserve.DueReservation,       source: CUSTOMER}
+  hours:          {type: decimal,                      source: CUSTOMER}
+  quote:          {type: reserve.Quote,                source: ENTERPRISE, freshness: REALTIME}
+  quoted_price:   {type: decimal,                      source: COMPUTED}   # what the customer was asked to confirm
+  channel:        {type: "enum[EMAIL, CONSOLE, SLACK]", source: CUSTOMER}
+  attempt_seq:    {type: int,                          source: COMPUTED}
+  requotes:       {type: int,                          source: COMPUTED}
+  request:        {type: reserve.RenewalRequest,       source: ENTERPRISE}
+  decision:       {type: reserve.RenewalEvent,         source: ENTERPRISE}
+  renewal:        {type: reserve.RenewalStatus,        source: ENTERPRISE, freshness: REALTIME}
+  polls:          {type: int,                          source: COMPUTED}
+  retry:          {type: "enum[RETRY, CHANGE_CHANNEL, STOP]", source: CUSTOMER}
+  final_price:    {type: decimal,                      source: COMPUTED}
+
+entry: identify
+
+defaults:
+  prompt_ttl: 24h
+  on_prompt_expired: expired_close
+
+nodes:
+  # ---- who is it ----
+  identify:
+    type: SUBGRAPH
+    graph: identify_account@1
+    input: {purpose: "'RENEW_RESERVATION'"}
+    save_as: ctx
+    edges: {IDENTIFIED: check_lock, NOT_IDENTIFIED: done_not_identified}
+
+  # ---- lockout after repeated rejections ----
+  check_lock:
+    type: FETCH
+    calls:
+      lock: {tool: engine.counter.get, input: {namespace: "'renewal.rejections'", subject: "'account:' + ctx.account.account_id"}, save_as: ctx.lock}
+    edges: {next: decide_lock, error: lock_unverified}           # fail closed
+
+  decide_lock:
+    type: DECIDE
+    policy: lockout
+    save_as: ctx.lock_decision
+    edges:
+      next:
+        - {when: "ctx.lock_decision.locked", to: tell_locked}
+        - {when: "ctx.lock_decision.reset",  to: clear_expired_lock}
+        - {to: init_attempts}
+      unknown: lock_unverified
+
+  clear_expired_lock:
+    type: ACT
+    tool: engine.counter.reset
+    input: {namespace: "'renewal.rejections'", subject: "'account:' + ctx.account.account_id"}
+    idempotency_key: "'reset:' + ctx.account.account_id + ':' + string(ctx.lock.last_event_at)"
+    save_as: ctx.lock
+    edges: {confirmed: init_attempts, failed: lock_unverified, unknown: lock_unverified}
+
+  init_attempts:
+    type: SET
+    set: {ctx.attempt_seq: 1, ctx.polls: 0, ctx.requotes: 0}
+    edges: {next: find_due}
+
+  # ---- what is there to renew ----
+  find_due:
+    type: FETCH
+    calls:
+      due: {tool: reservations.list_due, input: {account_id: ctx.account.account_id}, save_as: ctx.due}
+    edges: {next: route_by_count, error: handoff}
+
+  route_by_count:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "count(ctx.due) == 0", to: offer_new}
+        - {when: "count(ctx.due) == 1", to: pick_single}
+        - {to: pick_due}
+
+  offer_new:
+    type: CONFIRM
+    prompt: offer_new
+    edges: {yes: ask_hours, no: done_nothing_due}
+
+  ask_hours:
+    type: COLLECT
+    prompt: ask_hours
+    slot: {name: hours, type: decimal, extract: auto, validate: "value > 0 && value <= params.max_hours"}
+    accept: [text]
+    max_attempts: 2
+    save_as: ctx.hours
+    edges: {next: quote_new, exhausted: done_nothing_due}
+
+  quote_new:
+    type: FETCH
+    calls:
+      quote: {tool: reservations.get_quote, input: {account_id: ctx.account.account_id, hours: ctx.hours}, save_as: ctx.quote}
+    edges: {next: quote, error: handoff}
+
+  pick_single:
+    type: SET
+    set: {ctx.selected: "first(ctx.due)"}
+    edges: {next: get_quote}
+
+  pick_due:
+    type: CHOOSE
+    prompt: pick_due
+    options: ctx.due
+    option_id: "item.reservation_id"
+    option_label: due_option
+    save_as: ctx.selected
+    edges: {next: get_quote}
+
+  get_quote:
+    type: FETCH
+    calls:
+      quote: {tool: reservations.get_quote, input: {account_id: ctx.account.account_id, reservation_id: ctx.selected.reservation_id}, save_as: ctx.quote}
+    edges: {next: quote, error: handoff}
+
+  quote:
+    description: >
+      ctx.quote is REALTIME: after a question or a wait it reads UNKNOWN. Keep the price the
+      customer is asked to confirm; every request fetches the quote again and is sent only if
+      the price is still this one (refresh_quote, check_quote).
+    type: SET
+    set: {ctx.quoted_price: "ctx.quote.price"}
+    edges: {next: show_summary}
+
+  show_summary:
+    type: RESPOND
+    message: summary
+    edges: {next: confirm_renewal}
+
+  confirm_renewal:
+    type: CONFIRM
+    prompt: confirm_renewal
+    edges: {yes: pick_channel, no: done_not_renewed}
+
+  pick_channel:
+    type: CHOOSE
+    prompt: pick_channel
+    choices: [EMAIL, CONSOLE, SLACK]
+    choice_labels: channel_label
+    save_as: ctx.channel
+    edges: {next: refresh_quote}
+
+  # ---- the price again, in the same wake as every request ----
+  refresh_quote:
+    type: FETCH
+    calls:
+      quote:
+        tool: reservations.get_quote
+        input:
+          account_id: ctx.account.account_id
+          reservation_id: "has(ctx.selected) ? ctx.selected.reservation_id : null"
+          hours: "has(ctx.hours) ? ctx.hours : null"
+        save_as: ctx.quote
+    edges: {next: check_quote, error: handoff}
+
+  check_quote:
+    description: A price other than the confirmed one is shown and confirmed again (bounded)
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.quote.price == ctx.quoted_price", to: guard_lock}
+        - {when: "ctx.requotes >= params.max_requotes", to: tell_price_unsettled}
+        - {to: count_requote}
+
+  count_requote:
+    type: SET
+    set: {ctx.requotes: "ctx.requotes + 1"}
+    edges: {next: tell_price_changed}
+
+  tell_price_changed:
+    type: RESPOND
+    message: price_changed
+    edges: {next: quote}
+
+  tell_price_unsettled:
+    type: RESPOND
+    message: price_unsettled
+    edges: {next: done_not_renewed}
+
+  # ---- the lockout again, right before every request ----
+  guard_lock:
+    description: Another conversation of this account may have caused a lockout meanwhile
+    type: FETCH
+    calls:
+      lock: {tool: engine.counter.get, input: {namespace: "'renewal.rejections'", subject: "'account:' + ctx.account.account_id"}, save_as: ctx.lock}
+    edges: {next: guard_decide, error: lock_unverified}
+
+  guard_decide:
+    type: DECIDE
+    policy: lockout
+    save_as: ctx.lock_decision
+    edges:
+      next:
+        - {when: "ctx.lock_decision.locked", to: tell_locked}
+        - {when: "ctx.lock_decision.reset",  to: clear_lock_then_request}
+        - {to: request_renewal}
+      unknown: lock_unverified
+
+  clear_lock_then_request:
+    type: ACT
+    tool: engine.counter.reset
+    input: {namespace: "'renewal.rejections'", subject: "'account:' + ctx.account.account_id"}
+    idempotency_key: "'reset:' + ctx.account.account_id + ':' + string(ctx.lock.last_event_at)"
+    save_as: ctx.lock
+    edges: {confirmed: request_renewal, failed: lock_unverified, unknown: lock_unverified}
+
+  # ---- request and wait ----
+  request_renewal:
+    type: ACT
+    tool: renewals.create
+    input: {account_id: ctx.account.account_id, reservation_id: "has(ctx.selected) ? ctx.selected.reservation_id : 'NEW'", price: ctx.quote.price, channel: ctx.channel}
+    idempotency_key: "ctx.account.account_id + ':' + (has(ctx.selected) ? ctx.selected.reservation_id : 'NEW') + ':' + traversal.id + ':' + string(ctx.attempt_seq)"
+    requires_confirmation: true
+    correlate: {source: renewal, key: "result.request_id"}
+    save_as: ctx.request
+    edges: {confirmed: send_link, failed: fallback_text, unknown: fallback_text}
+
+  send_link:
+    type: INFORM
+    message: approval_link
+    edges: {next: await_approval}
+
+  await_approval:
+    type: WAIT_EVENT
+    source: renewal
+    key: ctx.request.request_id
+    timeout: params.approval_wait
+    hints: [approval_page]
+    save_as: ctx.decision
+    edges:
+      next: route_callback
+      timeout: status_check
+      hint.approval_page: hint_status_check
+      turn: tell_waiting
+
+  route_callback:
+    description: The authoritative decision; only APPROVED here proves the renewal
+    type: BRANCH
+    switch: ctx.decision.status
+    edges: {APPROVED: confirmed_by_callback, REJECTED: record_rejection, EXPIRED: not_completed, WITHDRAWN: not_completed, default: status_check}
+
+  confirmed_by_callback:
+    type: SET
+    set: {ctx.final_price: "ctx.decision.price"}
+    edges: {next: tell_renewed}
+
+  confirmed_by_status:
+    description: Reached in the same wake as the status read that returned APPROVED
+    type: SET
+    set: {ctx.final_price: "ctx.renewal.price"}
+    edges: {next: tell_renewed}
+
+  hint_status_check:
+    description: A hint proves nothing; read the status and keep waiting unless it is final
+    type: FETCH
+    calls:
+      status: {tool: renewals.get_status, input: {request_id: ctx.request.request_id}, save_as: ctx.renewal}
+    edges: {next: route_after_hint, error: await_approval}
+
+  route_after_hint:
+    type: BRANCH
+    switch: ctx.renewal.status
+    edges: {APPROVED: confirmed_by_status, REJECTED: record_rejection, EXPIRED: not_completed, WITHDRAWN: not_completed, default: await_approval}
+
+  tell_waiting:
+    description: The customer wrote while we wait; the wait stays open
+    type: RESPOND
+    message: waiting_for_approval
+    edges: {next: await_approval}
+
+  status_check:
+    type: FETCH
+    calls:
+      status: {tool: renewals.get_status, input: {request_id: ctx.request.request_id}, save_as: ctx.renewal}
+    edges: {next: route_status, error: wait_then_poll}
+
+  route_status:
+    type: BRANCH
+    switch: ctx.renewal.status
+    edges:
+      APPROVED: confirmed_by_status
+      REJECTED: record_rejection
+      PENDING: still_processing
+      EXPIRED: not_completed
+      WITHDRAWN: not_completed
+      default: still_processing
+
+  still_processing:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.polls >= params.status_poll_max", to: handoff_pending}
+        - {to: tell_processing}
+
+  tell_processing:
+    type: INFORM
+    message: still_processing
+    edges: {next: count_poll}
+
+  count_poll:
+    type: SET
+    set: {ctx.polls: "ctx.polls + 1"}
+    edges: {next: wait_then_poll}
+
+  wait_then_poll:
+    type: WAIT_TIMER
+    duration: params.status_poll_interval
+    edges: {next: status_check}
+
+  # ---- success ----
+  tell_renewed:
+    type: RESPOND
+    message: renewed
+    edges: {next: clear_rejections}
+
+  clear_rejections:
+    type: ACT
+    tool: engine.counter.reset
+    input: {namespace: "'renewal.rejections'", subject: "'account:' + ctx.account.account_id"}
+    idempotency_key: "'reset:' + ctx.request.request_id"
+    save_as: ctx.lock
+    edges: {confirmed: another_one, failed: another_one, unknown: another_one}
+
+  another_one:
+    type: CONFIRM
+    prompt: another_one
+    edges: {yes: reset_for_next, no: feedback, timeout: done_renewed}   # already renewed: never the generic expiry close
+
+  reset_for_next:
+    description: Forget the renewed reservation's facts so the next one can't show or reuse them
+    type: SET
+    set: {ctx.polls: 0, ctx.attempt_seq: "ctx.attempt_seq + 1", ctx.selected: UNKNOWN, ctx.hours: UNKNOWN, ctx.final_price: UNKNOWN}
+    edges: {next: find_due}
+
+  # ---- rejection and lockout ----
+  record_rejection:
+    type: ACT
+    tool: engine.counter.increment
+    input: {namespace: "'renewal.rejections'", subject: "'account:' + ctx.account.account_id", event_ref: ctx.request.request_id, window: duration(params.rejection_window)}
+    idempotency_key: "ctx.request.request_id + ':rejected'"
+    save_as: ctx.lock
+    edges: {confirmed: after_failure, failed: after_failure, unknown: lock_unverified}
+
+  after_failure:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.lock.count >= params.max_rejections", to: tell_locked_now}
+        - {to: retry_choice}
+
+  retry_choice:
+    type: CHOOSE
+    prompt: rejected
+    choices: [RETRY, CHANGE_CHANNEL, STOP]
+    choice_labels: retry_label
+    save_as: ctx.retry
+    edges:
+      next:
+        - {when: "ctx.retry == 'RETRY'", to: next_attempt_same}
+        - {when: "ctx.retry == 'CHANGE_CHANNEL'", to: next_attempt_change}
+        - {to: done_not_renewed}
+
+  next_attempt_same:
+    type: SET
+    set: {ctx.attempt_seq: "ctx.attempt_seq + 1", ctx.polls: 0}
+    edges: {next: refresh_quote}
+
+  next_attempt_change:
+    type: SET
+    set: {ctx.attempt_seq: "ctx.attempt_seq + 1", ctx.polls: 0}
+    edges: {next: pick_channel}
+
+  not_completed:
+    type: CHOOSE
+    prompt: not_completed
+    choices: [RETRY, STOP]
+    choice_labels: retry_label
+    save_as: ctx.retry
+    edges:
+      next:
+        - {when: "ctx.retry == 'RETRY'", to: next_attempt_same}
+        - {to: done_not_renewed}
+
+  fallback_text:
+    type: RESPOND
+    message: fallback_text
+    edges: {next: retry_request_confirm}
+
+  retry_request_confirm:
+    type: CONFIRM
+    prompt: tap_to_retry
+    edges: {yes: check_request_attempts, no: done_not_renewed}
+
+  check_request_attempts:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.attempt_seq >= params.max_request_attempts", to: handoff}
+        - {to: next_attempt_same}
+
+  tell_locked:
+    type: RESPOND
+    message: locked
+    edges: {next: done_locked}
+
+  tell_locked_now:
+    type: RESPOND
+    message: locked_now
+    edges: {next: done_locked}
+
+  lock_unverified:
+    type: RESPOND
+    message: lock_unverified
+    edges: {next: done_not_renewed}
+
+  # ---- close ----
+  feedback:
+    type: SUBGRAPH
+    graph: collect_feedback@1
+    input: {topic: "'RENEW_RESERVATION'", account_id: ctx.account.account_id}
+    edges: {DONE: done_renewed}
+
+  handoff:
+    type: HANDOFF
+    queue: capacity_team
+    reason_codes: "['RESERVATIONS_UNAVAILABLE']"
+    summary: handoff_summary
+    customer_message: handoff_customer
+    sla: 15m
+    edges: {release: done_not_renewed, sla_breach: done_not_renewed}
+
+  handoff_pending:
+    type: HANDOFF
+    queue: capacity_team
+    reason_codes: "['RENEWAL_UNCONFIRMED']"
+    summary: handoff_pending_summary
+    customer_message: handoff_pending_customer
+    sla: 15m
+    edges: {release: done_not_renewed, sla_breach: done_not_renewed}
+
+  done_renewed:         {type: COMPLETE, outcome: RENEWED}
+  done_not_renewed:     {type: COMPLETE, outcome: NOT_RENEWED}
+  done_nothing_due:     {type: COMPLETE, outcome: NOTHING_DUE}
+  done_locked:          {type: COMPLETE, outcome: LOCKED}
+  done_not_identified:  {type: COMPLETE, outcome: NOT_IDENTIFIED}
+
+  # ---- pending question expired (defaults.on_prompt_expired) ----
+  expired_close:
+    type: RESPOND
+    message: expired
+    edges: {next: done_expired}
+
+  done_expired:         {type: COMPLETE, outcome: EXPIRED}
+
+policies:
+  lockout:
+    output:
+      locked:  {type: bool}
+      until:   {type: datetime, required: false}
+      reset:   {type: bool}
+    rules:
+      - id: L1_LOCKED
+        when: "ctx.lock.count >= params.max_rejections && now < ctx.lock.last_event_at + duration(string(params.lockout_minutes) + 'm')"
+        then: {locked: true, until: "ctx.lock.last_event_at + duration(string(params.lockout_minutes) + 'm')", reset: false}
+      - id: L2_LOCK_EXPIRED
+        when: "ctx.lock.count >= params.max_rejections"
+        then: {locked: false, reset: true}
+      - id: L3_OPEN
+        when: "true"
+        then: {locked: false, reset: false}
+    on_unknown: {locked: true, reset: false}   # fail closed
+
+responses:
+  offer_new:
+    mode: TEMPLATE
+    text: {en: {default: "You have no reservation that ends soon. Would you like to reserve new GPU hours?"}}
+  ask_hours:
+    mode: TEMPLATE
+    text: {en: {default: "How many GPU hours would you like to reserve?"}}
+  pick_due:
+    mode: TEMPLATE
+    text: {en: {default: "More than one reservation ends soon. Which one would you like to renew?"}}
+  due_option:
+    mode: TEMPLATE
+    text: {en: {default: "{{ item.pool_label }} · {{ item.term }} · {{ item.price }} credits"}}
+  summary:
+    mode: TEMPLATE
+    text:
+      en:
+        default: |
+          {% if ctx.selected is defined %}{{ ctx.selected.pool_label }}, {{ ctx.selected.term }}{% else %}New GPU hours{% endif %}
+          List price: {{ ctx.quote.list_price }} credits
+          Your price: {{ ctx.quote.price }} credits
+          {% if ctx.selected is defined %}Ends on: {{ ctx.selected.ends_on | date }}{% endif %}
+          {% if ctx.quote.discount is defined and ctx.quote.discount is not none %}Early renewal saves {{ ctx.quote.discount.amount }} credits until {{ ctx.quote.discount.until | date }}.{% endif %}
+  price_changed:
+    mode: TEMPLATE
+    text: {en: {default: "The price has changed since you confirmed it. Here are the latest details."}}
+  price_unsettled:
+    mode: TEMPLATE
+    text: {en: {default: "The price keeps changing, so I can't send the request right now. Please try again in a few minutes."}}
+  confirm_renewal:
+    mode: TEMPLATE
+    text:
+      en: {default: "Request this for {{ ctx.quoted_price }} credits?"}
+      hi: {default: "क्या इसे {{ ctx.quoted_price }} क्रेडिट में बुक करने का अनुरोध भेजूँ?"}
+      bn: {default: "{{ ctx.quoted_price }} ক্রেডিটে এটি বুক করার অনুরোধ পাঠাব?"}
+  pick_channel:
+    mode: TEMPLATE
+    text: {en: {default: "Where should your approver get the request?"}}
+  channel_label:
+    mode: TEMPLATE
+    text: {en: {default: "{{ {'EMAIL': 'Email', 'CONSOLE': 'Console', 'SLACK': 'Slack'}[item] }}"}}
+  approval_link:
+    mode: TEMPLATE
+    text: {en: {default: "Request for {{ ctx.request.price }} credits sent. Approve it here: {{ ctx.request.approval_url }}\nThis link is valid for 15 minutes."}}
+  still_processing:
+    mode: TEMPLATE
+    text: {en: {default: "Your request is still being processed. I'll update you as soon as it's done."}}
+  renewed:
+    mode: TEMPLATE
+    text: {en: {default: "Renewal approved. {{ ctx.final_price }} credits were charged to account {{ ctx.account.account_id | mask(4) }}."}}
+  another_one:
+    mode: TEMPLATE
+    text: {en: {default: "Would you like to renew another reservation?"}}
+  rejected:
+    mode: TEMPLATE
+    text: {en: {default: "Your approver rejected the request. What would you like to do?"}}
+  not_completed:
+    mode: TEMPLATE
+    text: {en: {default: "The request wasn't approved in time. Would you like to try again?"}}
+  retry_label:
+    mode: TEMPLATE
+    text: {en: {default: "{{ {'RETRY': 'Try again', 'CHANGE_CHANNEL': 'Send it another way', 'STOP': 'Not now'}[item] }}"}}
+  fallback_text:
+    mode: TEMPLATE
+    text: {en: {default: "Your price is {{ ctx.quoted_price }} credits{% if ctx.selected is defined %}, and the reservation ends on {{ ctx.selected.ends_on | date }}{% endif %}. I couldn't send the request just now."}}
+  tap_to_retry:
+    mode: TEMPLATE
+    text: {en: {default: "Tap Yes to send the request again."}}
+  locked:
+    mode: TEMPLATE
+    text: {en: {default: "Requests are paused after {{ params.max_rejections }} rejections. You can try again after {{ ctx.lock_decision.until | datetime }}."}}
+  locked_now:
+    mode: TEMPLATE
+    text: {en: {default: "That was rejection {{ ctx.lock.count }} of {{ params.max_rejections }}, so requests are paused for {{ params.lockout_minutes }} minutes."}}
+  lock_unverified:
+    mode: TEMPLATE
+    text: {en: {default: "I can't send a request right now. Please try again in a few minutes."}}
+  waiting_for_approval:
+    mode: TEMPLATE
+    text: {en: {default: "Your request for {{ ctx.request.price }} credits is still waiting for approval. I'll message you as soon as it's decided, so please don't send another."}}
+  expired:
+    mode: TEMPLATE
+    text: {en: {default: "We didn't hear back, so I've closed this request. Nothing was renewed through it. Message us any time to start again."}}
+  handoff_customer:
+    mode: TEMPLATE
+    text: {en: {default: "I can't reach the reservation system right now, so I'm passing this to our capacity team."}}
+  handoff_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Reservation system unavailable during a renewal for {{ ctx.account.account_id }}{% if ctx.request is defined %} (last request {{ ctx.request.request_id }}){% endif %}."}}
+  handoff_pending_customer:
+    mode: TEMPLATE
+    text: {en: {default: "Your approval is taking longer than usual. Our team will check and update you."}}
+  handoff_pending_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Renewal {{ ctx.request.request_id }} still PENDING after {{ ctx.polls }} checks."}}

@@ -1,0 +1,5 @@
+# Rule fixture: v013_subgraph_without_interface
+graph: {id: main, version: 1, kind: SUBGRAPH, title: No interface}
+entry: done
+nodes:
+  done: {type: COMPLETE, outcome: DONE}

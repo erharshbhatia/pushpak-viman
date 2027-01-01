@@ -1,0 +1,283 @@
+{
+  "graph_id": "collect_feedback",
+  "version": 1,
+  "kind": "SUBGRAPH",
+  "spec": {
+    "graph": {
+      "id": "collect_feedback",
+      "version": 1,
+      "kind": "SUBGRAPH",
+      "title": "Collect feedback",
+      "description": "Ask for a rating, and after a low one what went wrong, then save it",
+      "owner": "customer-support",
+      "connectors": [
+        "gpucloud"
+      ]
+    },
+    "intents": null,
+    "interface": {
+      "inputs": {
+        "topic": {
+          "type": "string",
+          "required": true
+        },
+        "account_id": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "outputs": {},
+      "outcomes": [
+        "DONE"
+      ]
+    },
+    "requires": null,
+    "params": {
+      "answer_within": "12h"
+    },
+    "types": {},
+    "context": {
+      "rating": {
+        "type": "enum[1, 2, 3, 4, 5]",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "comment": {
+        "type": "string",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": true,
+        "describe": "what could have gone better"
+      },
+      "saved": {
+        "type": "gpucloud.FeedbackSaved",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      }
+    },
+    "entry": "ask_rating",
+    "defaults": null,
+    "nodes": {
+      "ask_rating": {
+        "edges": {
+          "choice.1": "ask_comment",
+          "choice.2": "ask_comment",
+          "next": "save_rating",
+          "option.skip": "done",
+          "timeout": "done"
+        },
+        "type": "CHOOSE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_rating",
+        "prompt_ttl": "params.answer_within",
+        "options": null,
+        "option_id": null,
+        "option_label": null,
+        "extra_options": [
+          {
+            "id": "skip",
+            "label": "skip"
+          }
+        ],
+        "choices": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "choice_labels": "rating_label",
+        "first": null,
+        "save_as": "ctx.rating"
+      },
+      "ask_comment": {
+        "edges": {
+          "next": "save_comment",
+          "exhausted": "save_rating",
+          "timeout": "save_rating"
+        },
+        "type": "COLLECT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_comment",
+        "prompt_ttl": "params.answer_within",
+        "retry_prompts": {},
+        "slot": {
+          "name": "comment",
+          "type": "string",
+          "extract": "none",
+          "pattern": null,
+          "validate": "size(value) > 0 && size(value) <= 1000"
+        },
+        "accept": [
+          "text"
+        ],
+        "max_attempts": 1,
+        "save_as": "ctx.comment"
+      },
+      "save_comment": {
+        "edges": {
+          "confirmed": "thank",
+          "failed": "thank",
+          "unknown": "thank"
+        },
+        "type": "ACT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "tool": "feedback.submit",
+        "input": {
+          "account_id": "input.account_id",
+          "topic": "input.topic",
+          "rating": "int(ctx.rating)",
+          "comment": "ctx.comment"
+        },
+        "idempotency_key": "traversal.id + ':feedback:' + input.topic",
+        "requires_confirmation": false,
+        "correlate": null,
+        "save_as": "ctx.saved"
+      },
+      "save_rating": {
+        "edges": {
+          "confirmed": "thank",
+          "failed": "thank",
+          "unknown": "thank"
+        },
+        "type": "ACT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "tool": "feedback.submit",
+        "input": {
+          "account_id": "input.account_id",
+          "topic": "input.topic",
+          "rating": "int(ctx.rating)"
+        },
+        "idempotency_key": "traversal.id + ':feedback:' + input.topic",
+        "requires_confirmation": false,
+        "correlate": null,
+        "save_as": "ctx.saved"
+      },
+      "thank": {
+        "edges": {
+          "next": "done"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "thanks"
+      },
+      "done": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "DONE",
+        "output": {}
+      }
+    },
+    "policies": {},
+    "responses": {
+      "ask_rating": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "How did I do, from 1 (poor) to 5 (excellent)?"
+          },
+          "hi": {
+            "default": "मेरी मदद कैसी रही, 1 (ख़राब) से 5 (बहुत अच्छी) तक?"
+          },
+          "bn": {
+            "default": "আমার সাহায্য কেমন ছিল, 1 (খারাপ) থেকে 5 (খুব ভালো)?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "rating_label": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ {'1': '1 (poor)', '5': '5 (excellent)'}[item] | default(item) }}"
+          },
+          "hi": {
+            "default": "{{ {'1': '1 (ख़राब)', '5': '5 (बहुत अच्छी)'}[item] | default(item) }}"
+          },
+          "bn": {
+            "default": "{{ {'1': '1 (খারাপ)', '5': '5 (খুব ভালো)'}[item] | default(item) }}"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "skip": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Skip"
+          },
+          "hi": {
+            "default": "छोड़ें"
+          },
+          "bn": {
+            "default": "বাদ দিন"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "ask_comment": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I'm sorry about that. What could have gone better?"
+          },
+          "hi": {
+            "default": "इसके लिए खेद है। क्या बेहतर हो सकता था?"
+          },
+          "bn": {
+            "default": "এর জন্য দুঃখিত। কী আরও ভালো হতে পারত?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "thanks": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Thank you for telling us."
+          },
+          "hi": {
+            "default": "बताने के लिए धन्यवाद।"
+          },
+          "bn": {
+            "default": "জানানোর জন্য ধন্যবাদ।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {}
+  },
+  "layout": null
+}

@@ -1,0 +1,26 @@
+# Tests of handoff@1. A handmade UI fixture, run by the browser suite; a message with a `model` reading needs no Gemini.
+# The router starts this part when a customer asks for a person, so its tests start it directly.
+scenarios:
+  - id: H1
+    title: The customer keeps the assistant
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {}
+    script:
+      - expect: {cursor: handoff/ask_engineer}
+      - user: {button: "no"}
+      - expect: {status: COMPLETED, says: ["What can I look at"]}
+    assert:
+      visited: [handoff/ask_engineer, handoff/tell_stay, handoff/done_stayed]
+
+  - id: H2
+    title: An engineer joins
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {topic: "a slow job"}
+    script:
+      - expect: {cursor: handoff/ask_engineer}
+      - user: {button: "yes"}
+      - expect: {status: WAITING_HUMAN, cursor: handoff/bring_engineer}
+    assert:
+      visited: [handoff/ask_engineer, handoff/bring_engineer]

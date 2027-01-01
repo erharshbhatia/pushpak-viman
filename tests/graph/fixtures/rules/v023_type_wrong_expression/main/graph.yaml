@@ -1,0 +1,35 @@
+# Rule fixture: v023_type_wrong_expression (warnings; the graph stays valid)
+graph: {id: main, version: 1, kind: ROOT, title: v023_type_wrong_expression}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  items: {type: "list<string>", source: COMPUTED}
+  thing: {type: local.Thing, source: COMPUTED}
+types:
+  Thing:
+    fields:
+      name: {type: string}
+      status: {type: "enum[OPEN, CLOSED]"}
+entry: init
+nodes:
+  init:
+    type: SET
+    set: {ctx.items: "['a']", ctx.thing: "{'name': 'x', 'status': 'OPEN'}"}
+    edges: {next: route}
+  route:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "count(ctx.thing) == 1", to: done}
+        - {when: "ctx.items == 'one'", to: done}
+        - {when: "ctx.thing.status == 'OPNE'", to: done}
+        - {when: "first(ctx.thing.name) == 'x'", to: done}
+        - {when: "ctx.thing.status != 'OPNE'", to: done}
+        - {when: "count(ctx.items) >= 1 && ctx.thing.status == 'OPEN'", to: done}
+        - {to: done}
+      unknown: done
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}

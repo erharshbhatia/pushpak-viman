@@ -1,0 +1,50 @@
+# Eval fixture: a call back whose questions are asked by a subgraph (ev_slot).
+graph:
+  id: ev_callback
+  version: 1
+  kind: ROOT
+  title: Call back
+
+intents:
+  - id: EV_CALLBACK
+    description: The customer wants us to call them back by phone
+    examples: {en: ["please call me back", "I want a call back"]}
+    buttons: [menu.ev_callback]
+
+requires:
+  channels: [CLI]
+
+context:
+  slot: {type: string, source: COMPUTED}
+
+entry: pick
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: closed
+
+nodes:
+  pick:
+    type: SUBGRAPH
+    graph: ev_slot@1
+    input: {}
+    save_as: ctx
+    edges: {SET: told, NOT_SET: closed}
+
+  told:
+    type: INFORM
+    message: callback_done
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: BOOKED
+
+  closed:
+    type: COMPLETE
+    outcome: NOT_BOOKED
+
+responses:
+  callback_done:
+    mode: TEMPLATE
+    text: {en: {default: "We will call you back in the {{ ctx.slot }}."}}

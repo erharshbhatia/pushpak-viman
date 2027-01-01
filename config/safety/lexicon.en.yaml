@@ -1,0 +1,50 @@
+# English words of danger in a data centre. They screen a message when no model answered, so the
+# list prefers a false alarm to a miss. Words that are everyday GPU talk ("burning through
+# credits", "crash", "hot GPU") are left out on purpose.
+# A trailing `*` matches any ending. Case, punctuation and repeated letters are ignored.
+language: en
+version: 1
+categories:
+  fire:
+    - fire
+    - on fire
+    - caught fire
+    - flame*
+    - burning smell
+    - smell of burning
+    - smells like burning
+    - burning plastic
+    - rack is burning
+    - server is burning
+    - explosion
+    - exploded
+    - battery is swelling
+  smoke:
+    - smoke
+    - smoking
+    - smoky
+    - fumes
+  sparks:
+    - sparks
+    - sparking
+    - short circuit
+    - arcing
+  shock:
+    - electric shock
+    - got a shock
+    - got shocked
+    - electrocut*
+    - exposed wire*
+    - live wire*
+  gas_or_flood:
+    - gas leak
+    - coolant leak
+    - water on the floor
+    - flooding
+  injury:
+    - injured
+    - unconscious
+    - not breathing
+    - collapsed
+    - trapped
+    - call an ambulance

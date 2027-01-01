@@ -1,0 +1,51 @@
+# Voice test graph: a workflow calls it after the caller accepted an offer of a person. It asks for
+# the team only when the caller of the subgraph did not say which.
+graph: {id: toy_voice_transfer, version: 1, kind: SUBGRAPH, title: Toy voice transfer}
+interface:
+  inputs: {team: {type: "enum[FINANCE, PLATFORM]", required: false}}
+  outcomes: [TRANSFERRED, NOT_CHOSEN]
+context:
+  team: {type: "enum[FINANCE, PLATFORM]", source: CUSTOMER}
+entry: route
+nodes:
+  route:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "has(input.team) && input.team == 'FINANCE'", to: finance}
+        - {when: "has(input.team) && input.team == 'PLATFORM'", to: platform}
+        - {to: pick_team}
+  pick_team:
+    type: CHOOSE
+    prompt: pick_team
+    choices: [FINANCE, PLATFORM]
+    choice_labels: team_label
+    prompt_ttl: 1m
+    save_as: ctx.team
+    edges: {choice.FINANCE: finance, choice.PLATFORM: platform, timeout: not_chosen}
+  finance:
+    type: HANDOFF
+    queue: finance
+    reason_codes: "['CUSTOMER_REQUEST']"
+    summary: accepted
+    customer_message: to_finance
+    voice_transfer_to: FINANCE
+    edges: {release: transferred, sla_breach: transferred}
+  platform:
+    type: HANDOFF
+    queue: platform
+    reason_codes: "['CUSTOMER_REQUEST']"
+    summary: accepted
+    customer_message: to_platform
+    voice_transfer_to: PLATFORM
+    edges: {release: transferred, sla_breach: transferred}
+  transferred: {type: COMPLETE, outcome: TRANSFERRED}
+  not_chosen: {type: COMPLETE, outcome: NOT_CHOSEN}
+responses:
+  pick_team: {mode: TEMPLATE, text: {en: {default: "Which team do you need?"}}}
+  team_label:
+    mode: TEMPLATE
+    text: {en: {default: "{{ {'FINANCE': 'Invoices and credits', 'PLATFORM': 'GPU instances'}[item] }}"}}
+  accepted: {mode: TEMPLATE, text: {en: {default: "The caller accepted a transfer."}}}
+  to_finance: {mode: TEMPLATE, text: {en: {default: "Putting you through to the finance team."}}}
+  to_platform: {mode: TEMPLATE, text: {en: {default: "Putting you through to the platform team."}}}

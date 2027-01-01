@@ -1,0 +1,81 @@
+# Eval fixture: accepts and offers the account and the month; both
+# questions are skipped when a fresh carried value is known.
+graph:
+  id: ev_statement
+  version: 1
+  kind: ROOT
+  title: Statement
+  connectors: [evalfx]
+
+intents:
+  - id: EV_STATEMENT
+    description: The customer wants a statement of an account for a month
+    examples: {en: ["send me the statement for October"]}
+    buttons: [menu.ev_statement]
+
+requires:
+  channels: [CLI]
+
+accepts:
+  account_ref: {}
+  period: {}
+
+offers:
+  account_ref: {value: ctx.account_ref}
+  period: {value: ctx.period}
+
+context:
+  account_ref: {type: string, source: CUSTOMER}
+  period:      {type: string, source: CUSTOMER}
+  record:      {type: evalfx.RecordView, source: ENTERPRISE}
+
+entry: ask_account
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done
+
+nodes:
+  ask_account:
+    type: COLLECT
+    prompt: ask_account
+    slot: {name: account_ref, type: string, extract: auto, pattern: "\\d{8}"}
+    max_attempts: 3
+    save_as: ctx.account_ref
+    when_known: {mode: skip}
+    edges: {next: ask_period, exhausted: done}
+
+  ask_period:
+    type: COLLECT
+    prompt: ask_period
+    slot: {name: period, type: string, extract: model}
+    max_attempts: 3
+    save_as: ctx.period
+    when_known: {mode: skip}
+    edges: {next: read, exhausted: done}
+
+  read:
+    type: FETCH
+    calls:
+      record: {tool: evalfx.lookup_record, input: {key: ctx.account_ref}, save_as: ctx.record}
+    edges: {next: show, error: done}
+
+  show:
+    type: INFORM
+    message: show
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: SENT
+
+responses:
+  ask_account:
+    mode: TEMPLATE
+    text: {en: {default: "What is your 8-digit account number?"}}
+  ask_period:
+    mode: TEMPLATE
+    text: {en: {default: "For which month?"}}
+  show:
+    mode: TEMPLATE
+    text: {en: {default: "Here is the statement of account {{ ctx.account_ref }} for {{ ctx.period }}."}}

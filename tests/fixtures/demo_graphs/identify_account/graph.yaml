@@ -1,0 +1,175 @@
+# identify_account@1: find the customer's account from their phone, or ask for the account ID.
+graph:
+  id: identify_account
+  version: 1
+  kind: SUBGRAPH
+  title: Identify the customer's account
+  description: Find the account from the contact's phone, or ask for an account ID
+  owner: platform-support
+  connectors: [reserve]
+
+interface:
+  inputs:
+    purpose: {type: string, required: false}
+  outputs:
+    account:   {type: reserve.Account}
+    assurance: {type: "enum[L0, L1, L2]"}
+  outcomes: [IDENTIFIED, NOT_IDENTIFIED]
+
+params:
+  max_id_attempts: 3
+
+types:
+  LabelReading:
+    fields:
+      id_value:   {type: string}
+      confidence: {type: decimal}
+  LinkResult:
+    fields:
+      linked: {type: bool}
+
+context:
+  accounts:  {type: list<reserve.Account>, source: ENTERPRISE, freshness: SLOW}
+  account:   {type: reserve.Account,       source: ENTERPRISE}
+  id_value:  {type: string,                source: CUSTOMER, pii: true}
+  label:     {type: local.LabelReading,    source: MODEL}
+  link:      {type: local.LinkResult,      source: ENTERPRISE}
+
+entry: lookup
+
+nodes:
+  lookup:
+    type: FETCH
+    description: Accounts registered with the customer's phone
+    calls:
+      accounts: {tool: accounts.find_by_phone, input: {phone: conversation.contact.mobile}, save_as: ctx.accounts}
+    edges: {next: route_by_count, error: ask_id}
+
+  # one account: confirm it; two to four: choose; none, or more: ask for an ID
+  route_by_count:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "count(ctx.accounts) == 1", to: confirm_one}
+        - {when: "count(ctx.accounts) >= 2 && count(ctx.accounts) <= 4", to: pick_account}
+        - {to: ask_id}
+
+  confirm_one:
+    type: CONFIRM
+    prompt: confirm_one
+    edges: {yes: use_single, no: ask_id}
+
+  use_single:
+    type: SET
+    set: {ctx.account: "ctx.accounts[0]"}
+    edges: {next: link_contact}
+
+  pick_account:
+    type: CHOOSE
+    prompt: pick_account
+    options: ctx.accounts
+    option_id: "item.account_id"
+    option_label: account_option
+    extra_options: [{id: other, label: other_account}]
+    save_as: ctx.account
+    edges: {next: link_contact, option.other: ask_id}
+
+  # help on the second attempt, a photo of the welcome letter on the third
+  ask_id:
+    type: COLLECT
+    prompt: ask_id
+    retry_prompts: {2: ask_id_help, 3: ask_id_photo}
+    slot:
+      name: id_value
+      type: string
+      extract: auto
+      pattern: "acct-\\d{4}"
+      validate: "reserve.is_account_id(value)"
+    accept: [text, attachment]
+    max_attempts: params.max_id_attempts
+    save_as: ctx.id_value
+    edges: {next: validate_id, attachment: read_label, exhausted: handoff}
+
+  read_label:
+    type: EXTRACT
+    from: turn.attachments[0]
+    prompt: read_account_id
+    schema: local.LabelReading
+    min_confidence: 0.8
+    save_as: ctx.label
+    edges: {next: use_label_value, low_confidence: ask_id, error: handoff}
+
+  use_label_value:
+    type: SET
+    set: {ctx.id_value: "ctx.label.id_value"}
+    edges: {next: validate_id}
+
+  # an ID nobody has counts as a failed attempt on ask_id
+  validate_id:
+    type: FETCH
+    calls:
+      account: {tool: accounts.get, input: {account_id: ctx.id_value}, save_as: ctx.account}
+    edges: {next: link_contact, business_error.NOT_FOUND: ask_id, error: handoff}
+
+  # remember who the contact is; never blocks the customer
+  link_contact:
+    type: ACT
+    tool: engine.contact.link_customer
+    input: {contact: conversation.contact.id, customer_ref: "'account:' + ctx.account.account_id"}
+    idempotency_key: "conversation.contact.id + ':' + ctx.account.account_id"
+    save_as: ctx.link
+    edges: {confirmed: identified, failed: identified, unknown: identified}
+
+  identified:
+    type: COMPLETE
+    outcome: IDENTIFIED
+    output: {account: ctx.account, assurance: "'L1'"}
+
+  handoff:
+    type: HANDOFF
+    queue: customer_support
+    reason_codes: "['ACCOUNT_NOT_IDENTIFIED']"
+    summary: handoff_summary
+    customer_message: handoff_customer
+    sla: 15m
+    edges: {release: not_identified, sla_breach: not_identified}
+
+  not_identified:
+    type: COMPLETE
+    outcome: NOT_IDENTIFIED
+    output: {assurance: "'L0'"}
+
+responses:
+  confirm_one:
+    mode: TEMPLATE
+    text: {en: {default: "Is this your account: {{ ctx.accounts[0].name }}, {{ ctx.accounts[0].account_id | mask(4) }}?"}}
+  pick_account:
+    mode: TEMPLATE
+    text: {en: {default: "I found {{ ctx.accounts | length }} accounts for this phone. Which one is this about?"}}
+  account_option:
+    mode: TEMPLATE
+    text: {en: {default: "{{ item.name }} · {{ item.account_id | mask(4) }}"}}
+  other_account:
+    mode: TEMPLATE
+    text: {en: {default: "A different account"}}
+  ask_id:
+    mode: TEMPLATE
+    text: {en: {default: "Please share your account ID. It looks like acct-0000."}}
+  ask_id_help:
+    mode: TEMPLATE
+    text: {en: {default: "I couldn't find an account with that. The account ID is at the top right of the console."}}
+  ask_id_photo:
+    mode: TEMPLATE
+    text: {en: {default: "Still no luck. Please check the ID once more, or send a photo of your welcome letter and I'll read it."}}
+  handoff_customer:
+    mode: TEMPLATE
+    text: {en: {default: "I couldn't find your account, so I'm connecting you to our support team."}}
+  handoff_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Account not identified after {{ params.max_id_attempts }} attempts. Last ID tried: {% if ctx.id_value is defined %}{{ ctx.id_value }}{% else %}none{% endif %}."}}
+
+prompts:
+  read_account_id: |
+    The image is a welcome letter. Find the account ID and return it exactly as printed, with
+    your confidence from 0 to 1. If no account ID is clearly readable, return a confidence
+    below 0.5.

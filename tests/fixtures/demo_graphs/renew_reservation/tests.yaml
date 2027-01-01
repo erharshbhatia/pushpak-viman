@@ -1,0 +1,158 @@
+# P1 starts from the customer's words, so it needs a model; the others start from a menu button
+# and answer with buttons, so they need none.
+scenarios:
+  - id: P1
+    title: One account, one reservation due, approved
+    fixture: one_account_one_due
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: "I want to renew my reservation"
+      - expect: {status: AWAITING_INPUT, cursor: identify_account/confirm_one}
+      - user: {button: "yes"}
+      - expect: {cursor: confirm_renewal, says: ["7326 credits"], ctx: {account.account_id: "acct-1001", selected.reservation_id: "RSV-5001"}}
+      - user: {button: "yes"}
+      - expect: {cursor: pick_channel}
+      - user: {button: EMAIL}
+      - expect: {status: WAITING_EVENT, cursor: await_approval, ctx: {channel: EMAIL}}
+      - event: {source: renewal, key: "$request.request_id", status: APPROVED}
+      - expect: {cursor: another_one, says: ["Renewal approved"]}
+      - user: {button: "no"}
+      - expect: {cursor: collect_feedback/ask_rating}
+      - user: {button: "5"}
+      - expect: {cursor: collect_feedback/offer_comment}
+      - user: {button: "no"}
+      - expect: {status: COMPLETED}
+    assert:
+      outcome: RENEWED
+      visited: [identify, check_lock, find_due, pick_single, get_quote, show_summary, confirm_renewal, guard_lock, request_renewal, send_link, await_approval, route_callback, tell_renewed, clear_rejections, feedback]
+      visit_count: {request_renewal: 1}
+      tool_calls: {renewals.create: 1, engine.counter.reset: 1, feedback.save: 1}
+
+  - id: P2
+    title: A click on the approval page first, the decision 30 seconds later; no success before it
+    fixture: one_account_one_due
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {button: "re1c:intent:RENEW_RESERVATION"}
+      - user: {button: "yes"}
+      - user: {button: "yes"}
+      - user: {button: SLACK}
+      - expect: {status: WAITING_EVENT, cursor: await_approval}
+      - event: {source: approval_page, key: "$request.request_id", status: clicked_approve}
+      # the hint only causes a status read (still PENDING); the wait stays open
+      - expect: {status: WAITING_EVENT, cursor: await_approval, never_says: ["Renewal approved"]}
+      - advance: 30s
+      - event: {source: renewal, key: "$request.request_id", status: APPROVED}
+      - expect: {cursor: another_one, says: ["Renewal approved"]}
+      - user: {button: "no"}
+      - user: {button: skip}
+      - expect: {status: COMPLETED}
+    assert:
+      outcome: RENEWED
+      visited: [hint_status_check, route_after_hint, route_callback, tell_renewed]
+      visit_count: {request_renewal: 1, hint_status_check: 1}
+      tool_calls: {renewals.create: 1, renewals.get_status: 1}
+
+  - id: P3
+    title: Three rejections pause requests; a new conversation during the pause is refused
+    fixture: one_account_one_due
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {button: "re1c:intent:RENEW_RESERVATION"}
+      - user: {button: "yes"}
+      - user: {button: "yes"}
+      - user: {button: EMAIL}
+      - event: {source: renewal, key: "$request.request_id", status: REJECTED}
+      - expect: {cursor: retry_choice, ctx: {lock.count: 1}}
+      - user: {button: RETRY}
+      - expect: {status: WAITING_EVENT, cursor: await_approval, ctx: {attempt_seq: 2}}
+      - event: {source: renewal, key: "$request.request_id", status: REJECTED}
+      - expect: {cursor: retry_choice, ctx: {lock.count: 2}}
+      - user: {button: RETRY}
+      - event: {source: renewal, key: "$request.request_id", status: REJECTED}
+      - expect: {status: COMPLETED, ctx: {lock.count: 3}}
+      - contact: {channel: CLI, mobile: "5550100001", new: true}
+      - user: {button: "re1c:intent:RENEW_RESERVATION"}
+      - expect: {cursor: identify_account/confirm_one}
+      - user: {button: "yes"}
+      - expect: {status: COMPLETED, ctx: {lock_decision.locked: true}}
+    assert:
+      outcome: LOCKED                       # the latest traversal: the refused one
+      visited: [record_rejection, after_failure, tell_locked_now, check_lock, decide_lock, tell_locked]
+      tool_calls: {renewals.create: 3, engine.counter.increment: 3}
+
+  - id: P4
+    title: Nobody decides; the status is read before the retry, and one request is approved
+    fixture: one_account_one_due
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {button: "re1c:intent:RENEW_RESERVATION"}
+      - user: {button: "yes"}
+      - user: {button: "yes"}
+      - user: {button: EMAIL}
+      # the request lapses after 15 minutes and the 16-minute wait times out
+      - advance: 16m
+      - expect: {cursor: not_completed, ctx: {renewal.status: EXPIRED}}
+      - user: {button: RETRY}
+      - expect: {status: WAITING_EVENT, cursor: await_approval, ctx: {attempt_seq: 2}}
+      - event: {source: renewal, key: "$request.request_id", status: APPROVED}
+      - expect: {cursor: another_one}
+      - user: {button: "no"}
+      - user: {button: skip}
+      - expect: {status: COMPLETED}
+    assert:
+      outcome: RENEWED
+      visited: [status_check, route_status, not_completed, next_attempt_same, guard_lock]
+      visit_count: {request_renewal: 2, status_check: 1}
+      tool_calls: {renewals.create: 2, renewals.get_status: 1}
+
+  - id: P5
+    title: The early-renewal discount lapses; the new price is shown and confirmed again
+    fixture: one_account_one_due
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {button: "re1c:intent:RENEW_RESERVATION"}
+      - user: {button: "yes"}
+      - expect: {cursor: confirm_renewal, says: ["for 7326 credits?", "saves 74 credits"]}
+      - advance: 23h
+      - user: {button: "yes"}
+      - advance: 23h
+      - user: {button: EMAIL}
+      - event: {source: renewal, key: "$request.request_id", status: REJECTED}
+      - expect: {cursor: retry_choice}
+      - advance: 23h
+      - user: {button: STOP}
+      - expect: {status: COMPLETED}
+      - user: {button: "re1c:intent:RENEW_RESERVATION"}
+      - user: {button: "yes"}
+      - expect: {cursor: confirm_renewal, says: ["for 7326 credits?"]}
+      - advance: 23h
+      - user: {button: "yes"}
+      - user: {button: EMAIL}
+      - expect: {cursor: confirm_renewal, says: ["price has changed", "Your price: 7400 credits", "for 7400 credits?"], never_says: ["saves"], ctx: {quoted_price: "7400"}}
+      - user: {button: "yes"}
+      - user: {button: EMAIL}
+      - expect: {status: WAITING_EVENT, cursor: await_approval, says: ["Request for 7400 credits"]}
+      - event: {source: renewal, key: "$request.request_id", status: APPROVED}
+      - expect: {cursor: another_one, says: ["Renewal approved. 7400 credits"]}
+      - user: {button: "yes"}
+      - expect: {cursor: offer_new}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_hours}
+    assert:
+      visited: [refresh_quote, check_quote, count_requote, tell_price_changed, quote, confirmed_by_callback, reset_for_next]
+      tool_calls: {renewals.create: 2, engine.counter.increment: 1}
+
+  - id: P6
+    title: A question left unanswered past its lifetime closes truthfully
+    fixture: one_account_one_due
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {button: "re1c:intent:RENEW_RESERVATION"}
+      - expect: {status: AWAITING_INPUT, cursor: identify_account/confirm_one}
+      - advance: 25h
+      - expect: {status: COMPLETED, says: ["closed this request"]}
+    assert:
+      outcome: EXPIRED
+      visited: [expired_close]
+      tool_calls: {renewals.create: 0}

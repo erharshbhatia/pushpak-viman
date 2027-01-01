@@ -1,0 +1,126 @@
+{
+  "graph_id": "handoff",
+  "version": 1,
+  "kind": "SUBGRAPH",
+  "spec": {
+    "graph": {
+      "id": "handoff",
+      "version": 1,
+      "kind": "SUBGRAPH",
+      "title": "Talk to a person",
+      "description": "Hand the conversation to the customer support team",
+      "owner": "customer-support",
+      "connectors": []
+    },
+    "intents": null,
+    "interface": {
+      "inputs": {
+        "topic": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "outputs": {},
+      "outcomes": [
+        "HANDED_OFF"
+      ]
+    },
+    "requires": null,
+    "params": {
+      "reply_within": "15m"
+    },
+    "types": {},
+    "context": {},
+    "entry": "hand_over",
+    "defaults": null,
+    "nodes": {
+      "hand_over": {
+        "edges": {
+          "release": "handed_off",
+          "sla_breach": "tell_delay"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "customer_support",
+        "reason_codes": "['CUSTOMER_REQUEST']",
+        "summary": "summary",
+        "customer_message": "connecting",
+        "sla": "params.reply_within"
+      },
+      "tell_delay": {
+        "edges": {
+          "next": "handed_off"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "delay"
+      },
+      "handed_off": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "HANDED_OFF",
+        "output": {}
+      }
+    },
+    "policies": {},
+    "responses": {
+      "summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The customer asked for a person{% if input.topic is defined %} during: {{ input.topic }}{% endif %}."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "connecting": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I've passed this to our support team. Someone will reply to you here."
+          },
+          "hi": {
+            "default": "यह बात हमारी सपोर्ट टीम तक पहुँचा दी गई है। टीम का कोई सदस्य यहीं जवाब देगा।"
+          },
+          "bn": {
+            "default": "বিষয়টা আমাদের সাপোর্ট টিমকে জানানো হয়েছে। টিমের কেউ এখানেই উত্তর দেবেন।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "delay": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Sorry, this is taking longer than it should. Your request is still with our team."
+          },
+          "hi": {
+            "default": "माफ़ कीजिए, इसमें ज़्यादा समय लग रहा है। आपका अनुरोध अब भी हमारी टीम के पास है।"
+          },
+          "bn": {
+            "default": "দুঃখিত, একটু বেশি সময় লাগছে। আপনার অনুরোধ এখনও আমাদের টিমের কাছে আছে।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {}
+  },
+  "layout": null
+}

@@ -1,0 +1,26 @@
+# Rule fixture: v005_field_typo
+graph: {id: main, version: 1, kind: ROOT, title: v005_field_typo}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  lock: {type: engine.Counter, source: COMPUTED}
+entry: read
+nodes:
+  read:
+    type: FETCH
+    calls:
+      lock: {tool: engine.counter.get, input: {namespace: "'n'", subject: "'s'"}, save_as: ctx.lock}
+    edges: {next: route, error: done}
+  route:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.lock.cont >= 3", to: done}
+        - {to: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}

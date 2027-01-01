@@ -1,0 +1,20 @@
+# A question inside a subgraph: expiry pops the frame to the root's expiry node.
+graph: {id: nested, version: 1, kind: ROOT, title: Nested question}
+intents:
+  - {id: nested, description: Nested, examples: {en: ["nested"]}}
+context:
+  answer: {type: "map<string, string>", source: COMPUTED}
+entry: go
+defaults: {prompt_ttl: 2h, on_prompt_expired: expired}
+nodes:
+  go:
+    type: SUBGRAPH
+    graph: inner@1
+    input: {label: "'outer'"}
+    save_as: ctx.answer
+    edges: {AGREED: done, DECLINED: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: RESPOND, message: expired, edges: {next: closed}}
+  closed: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  expired: {mode: TEMPLATE, text: {en: {default: "Expired."}}}

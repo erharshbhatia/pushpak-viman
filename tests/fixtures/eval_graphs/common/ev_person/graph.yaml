@@ -1,0 +1,45 @@
+# Eval fixture: the handoff graph (a person takes over the chat).
+graph:
+  id: ev_person
+  version: 1
+  kind: ROOT
+  title: Talk to a person
+
+intents:
+  - id: EV_PERSON
+    description: The customer asks to talk to a person
+    examples: {en: ["talk to an agent"]}
+    buttons: [menu.ev_person]
+
+requires:
+  channels: [CLI]
+
+context: {}
+
+entry: handoff
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done
+
+nodes:
+  handoff:
+    type: HANDOFF
+    queue: support
+    reason_codes: "['CUSTOMER_REQUEST']"
+    summary: summary
+    customer_message: connecting
+    sla: 1h
+    edges: {release: done, sla_breach: done}
+
+  done:
+    type: COMPLETE
+    outcome: HANDED_OFF
+
+responses:
+  summary:
+    mode: TEMPLATE
+    text: {en: {default: "Customer asked for a person."}}
+  connecting:
+    mode: TEMPLATE
+    text: {en: {default: "A person from our team will reply here."}}

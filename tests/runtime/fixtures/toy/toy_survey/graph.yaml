@@ -1,0 +1,140 @@
+# Toy root graph (runtime tests): two questions, a subgraph,
+# a decision, and a durable timer.
+graph:
+  id: toy_survey
+  version: 1
+  kind: ROOT
+  title: Two-question survey
+
+intents:
+  - id: toy_survey
+    description: Answer a short survey
+    examples: {en: ["take the survey"]}
+
+params:
+  cooldown: 10s
+
+types:
+  Verdict:
+    fields:
+      happy: {type: bool}
+
+context:
+  name:    {type: string, source: CUSTOMER}
+  likes:   {type: bool, source: COMPUTED}
+  rating:  {type: string, source: CUSTOMER}
+  verdict: {type: local.Verdict, source: COMPUTED}
+
+entry: greet
+
+defaults:
+  prompt_ttl: 24h
+  on_prompt_expired: expired
+
+nodes:
+  greet:
+    type: INFORM
+    message: hello
+    edges: {next: ask_name}
+
+  ask_name:
+    type: COLLECT
+    prompt: ask_name
+    retry_prompts: {2: ask_name_again}
+    slot:
+      name: name
+      type: string
+      extract: pattern
+      pattern: "[A-Za-z]{2,}"
+    max_attempts: 3
+    save_as: ctx.name
+    edges: {next: ask_likes, exhausted: give_up}
+
+  ask_likes:
+    type: CONFIRM
+    prompt: ask_likes
+    edges: {"yes": likes_yes, "no": likes_no}
+
+  likes_yes:
+    type: SET
+    set: {ctx.likes: "true"}
+    edges: {next: rate}
+
+  likes_no:
+    type: SET
+    set: {ctx.likes: "false"}
+    edges: {next: rate}
+
+  rate:
+    type: SUBGRAPH
+    graph: toy_rating@1
+    input: {topic: "'the survey'"}
+    save_as: ctx
+    edges: {RATED: judge, SKIPPED: cool_down}
+
+  judge:
+    type: DECIDE
+    policy: verdict
+    save_as: ctx.verdict
+    edges: {next: cool_down, unknown: cool_down}
+
+  cool_down:
+    type: WAIT_TIMER
+    description: a short pause before the summary
+    duration: params.cooldown
+    edges: {next: thanks}
+
+  thanks:
+    type: RESPOND
+    message: thanks
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: DONE
+
+  give_up:
+    type: COMPLETE
+    outcome: NO_NAME
+
+  expired:
+    type: RESPOND
+    message: expired
+    edges: {next: closed}
+
+  closed:
+    type: COMPLETE
+    outcome: EXPIRED
+
+policies:
+  verdict:
+    output:
+      happy: {type: bool}
+    rules:
+      - id: HAPPY
+        when: "ctx.rating == '4' || ctx.rating == '5'"
+        then: {happy: "true"}
+      - id: NOT_HAPPY
+        when: "true"
+        then: {happy: "false"}
+    on_unknown: {happy: "false"}
+
+responses:
+  hello:
+    mode: TEMPLATE
+    text: {en: {default: "Hello! Two quick questions."}}
+  ask_name:
+    mode: TEMPLATE
+    text: {en: {default: "What is your name?"}}
+  ask_name_again:
+    mode: TEMPLATE
+    text: {en: {default: "Please type your name using letters."}}
+  ask_likes:
+    mode: TEMPLATE
+    text: {en: {default: "Nice to meet you, {{ ctx.name }}. Do you like surveys?"}}
+  thanks:
+    mode: TEMPLATE
+    text: {en: {default: "Thanks, {{ ctx.name }}. All done."}}
+  expired:
+    mode: TEMPLATE
+    text: {en: {default: "This survey has expired. Start again any time."}}

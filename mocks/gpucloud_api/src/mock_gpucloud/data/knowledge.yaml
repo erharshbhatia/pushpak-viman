@@ -1,0 +1,55 @@
+# Help articles of the fictional Akasha Compute.
+- article_id: KB-101
+  title: GPU temperature and thermal throttling
+  url: https://help.akasha-compute.example.com/kb-101
+  body: >-
+    Above 87 °C a GPU lowers its clocks to protect itself, so jobs run slower. When every GPU
+    of an instance is hot, the cause is usually cooling in the rack, and a restart does not
+    help: open a ticket so that the data-centre team can check the airflow. When one GPU is
+    hot, reduce its load first.
+- article_id: KB-102
+  title: Xid 79, the GPU has fallen off the bus
+  url: https://help.akasha-compute.example.com/kb-102
+  body: >-
+    Xid 79 means the driver can no longer reach the GPU. It points to a hardware or power
+    fault. A restart may bring the GPU back for a while, but the instance should move to
+    another host. Open a hardware ticket and save your checkpoints.
+- article_id: KB-103
+  title: ECC memory errors, corrected and uncorrected
+  url: https://help.akasha-compute.example.com/kb-103
+  body: >-
+    Corrected ECC errors are normal in small numbers. An uncorrected ECC error means data in
+    GPU memory was lost, so results may be wrong. Stop the job and open a hardware ticket:
+    the GPU has to be replaced if the errors come back.
+- article_id: KB-104
+  title: Xid 13 and Xid 31, errors caused by a program
+  url: https://help.akasha-compute.example.com/kb-104
+  body: >-
+    Xid 13 and Xid 31 usually come from the running program, such as an invalid memory access
+    in a kernel. Check the job's code and its CUDA version. A restart clears a GPU that stays
+    stuck afterwards.
+- article_id: KB-105
+  title: What a restart does
+  url: https://help.akasha-compute.example.com/kb-105
+  body: >-
+    A restart stops every running job and takes a few minutes. Attached volumes are kept;
+    data in local scratch space is lost. Save a checkpoint first.
+- article_id: KB-106
+  title: Quotas and how to raise them
+  url: https://help.akasha-compute.example.com/kb-106
+  body: >-
+    A quota is the most GPUs of one type an account may run in one region. When it is
+    reached, new instances do not start. Ask for an increase; the capacity team answers
+    within one working day.
+- article_id: KB-107
+  title: Lower your cost by stopping idle GPUs
+  url: https://help.akasha-compute.example.com/kb-107
+  body: >-
+    A running GPU is billed even at low utilisation. Stop instances you do not use, and
+    choose L40S for inference that does not need an H100.
+- article_id: KB-108
+  title: Low GPU utilisation with a healthy instance
+  url: https://help.akasha-compute.example.com/kb-108
+  body: >-
+    When the GPUs are healthy but utilisation is low, the job is usually waiting for data.
+    Check the data loader, the number of workers and the storage throughput.

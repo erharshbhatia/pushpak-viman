@@ -1,0 +1,55 @@
+# Tests of request_quota_increase@1. A handmade UI fixture, run by the browser suite; a message with a `model` reading needs no Gemini.
+scenarios:
+  - id: R1
+    title: A higher limit is requested once
+    fixture: quota_reached
+    contact: {channel: CLI, mobile: "5550100005"}
+    script:
+      - user: {text: "I need more A100s", model: {act: NEW_INTENT, intent: QUOTA_INCREASE}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: choose_quota}
+      - user: {button: "a100-hyderabad-1"}
+      - expect: {cursor: ask_limit}
+      - user: {text: "16", model: {act: ANSWER}}
+      - expect: {cursor: ask_reason, ctx: {new_limit: 16}}
+      - user: {text: "Fine-tuning a larger model next week", model: {act: ANSWER}}
+      - expect: {cursor: confirm_request}
+      - user: {button: "yes"}
+      - expect: {status: COMPLETED, says: ["capacity team"]}
+    assert:
+      outcome: SENT
+      visited: [load_quotas, choose_quota, ask_limit, ask_reason, confirm_request, send_request, tell_sent]
+      visit_count: {send_request: 1}
+      tool_calls: {quotas.request_increase: 1}
+      created: {quota_requests: 1}
+
+  - id: R2
+    title: The customer corrects the number before sending
+    fixture: quota_reached
+    contact: {channel: CLI, mobile: "5550100005"}
+    script:
+      - user: {text: "I need more A100s", model: {act: NEW_INTENT, intent: QUOTA_INCREASE}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: choose_quota}
+      - user: {button: "a100-hyderabad-1"}
+      - expect: {cursor: ask_limit}
+      - user: {text: "160", model: {act: ANSWER}}
+      - expect: {cursor: ask_reason}
+      - user: {text: "A short benchmark for our team", model: {act: ANSWER}}
+      - expect: {cursor: confirm_request}
+      - user: {button: "no"}
+      - expect: {cursor: change_limit}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_limit}
+      - user: {text: "16", model: {act: ANSWER}}
+      - expect: {cursor: ask_reason}
+      - user: {text: "A short benchmark for our team", model: {act: ANSWER}}
+      - expect: {cursor: confirm_request}
+      - user: {button: "yes"}
+      - expect: {status: COMPLETED}
+    assert:
+      outcome: SENT
+      visited: [confirm_request, change_limit, ask_limit, send_request]
+      tool_calls: {quotas.request_increase: 1}

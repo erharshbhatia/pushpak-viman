@@ -1,0 +1,77 @@
+# satisfaction_check@1: "Does this answer your question?" after an explanation. It never asks a
+# question twice: on "no" it returns the next one the caller has not asked, or ESCALATE.
+graph:
+  id: satisfaction_check
+  version: 1
+  kind: SUBGRAPH
+  title: Satisfaction check after an explanation
+  description: Ask whether the explanation helped; never repeat a question
+  owner: platform-support
+
+interface:
+  inputs:
+    asked:          {type: list<string>}
+    next_questions: {type: list<string>}
+  outputs:
+    next_question: {type: string}
+    asked:         {type: list<string>}
+  outcomes: [SATISFIED, NOT_SATISFIED, ESCALATE]
+
+context:
+  remaining:     {type: list<string>, source: COMPUTED}
+  next_question: {type: string,       source: COMPUTED}
+
+entry: ask_resolved
+
+nodes:
+  ask_resolved:
+    type: CONFIRM
+    prompt: ask_resolved
+    edges: {yes: tell_glad, no: find_remaining}
+
+  tell_glad:
+    type: RESPOND
+    message: glad
+    edges: {next: satisfied}
+
+  find_remaining:
+    type: SET
+    set: {ctx.remaining: "input.next_questions.filter(q, !(q in input.asked))"}
+    edges: {next: route_remaining}
+
+  route_remaining:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "size(ctx.remaining) > 0", to: pick_next}
+        - {to: escalate}
+
+  pick_next:
+    type: SET
+    set: {ctx.next_question: "ctx.remaining[0]"}
+    edges: {next: not_satisfied}
+
+  satisfied:
+    type: COMPLETE
+    outcome: SATISFIED
+    output: {asked: input.asked}
+
+  not_satisfied:
+    type: COMPLETE
+    outcome: NOT_SATISFIED
+    output:
+      next_question: ctx.next_question
+      asked: "input.asked + [ctx.next_question]"
+
+  escalate:
+    type: COMPLETE
+    outcome: ESCALATE
+    output: {asked: input.asked}
+
+responses:
+  ask_resolved:
+    mode: TEMPLATE
+    text: {en: {default: "Does this answer your question?"}}
+  glad:
+    mode: TEMPLATE
+    text: {en: {default: "Thanks for confirming. I'm glad that helped."}}

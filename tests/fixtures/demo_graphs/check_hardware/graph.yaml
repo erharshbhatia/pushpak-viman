@@ -1,0 +1,81 @@
+# check_hardware@1: read the customer's own description of the fault, then decide.
+# `context.next_question` is declared and never used on purpose (a V031 warning in a stored graph).
+graph:
+  id: check_hardware
+  version: 1
+  kind: SUBGRAPH
+  title: Check for a hardware fault
+  description: Read the reported signs of a fault and decide whether a ticket is needed
+  owner: hardware-engineering
+
+interface:
+  outputs:
+    signs: {type: string}
+  outcomes: [EXPLAINED, TICKET_NEEDED]
+
+types:
+  FaultSigns:
+    fields:
+      error_seen: {type: bool, required: false}
+      error_code: {type: string, required: false}
+      confidence: {type: decimal}
+
+context:
+  answer:        {type: string,           source: CUSTOMER}
+  signs:         {type: local.FaultSigns, source: MODEL}
+  next_question: {type: string,           source: COMPUTED}
+
+entry: ask_signs
+
+nodes:
+  ask_signs:
+    type: COLLECT
+    prompt: ask_signs
+    slot: {name: answer, type: string, extract: none, validate: "size(value) > 0"}
+    max_attempts: 2
+    save_as: ctx.answer
+    edges: {next: read_signs, exhausted: no_answer}
+
+  no_answer:
+    type: SET
+    set: {ctx.answer: "'not given'"}
+    edges: {next: ticket_needed}
+
+  read_signs:
+    type: EXTRACT
+    from: ctx.answer
+    prompt: read_signs
+    schema: local.FaultSigns
+    min_confidence: 0.6
+    save_as: ctx.signs
+    edges: {next: route_signs, low_confidence: ticket_needed, error: ticket_needed}
+
+  route_signs:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "has(ctx.signs.error_code)", to: ticket_needed}
+        - {when: "has(ctx.signs.error_seen) && ctx.signs.error_seen", to: ticket_needed}
+        - {to: tell_no_fault}
+
+  tell_no_fault:
+    type: RESPOND
+    message: no_fault
+    edges: {next: explained}
+
+  explained:     {type: COMPLETE, outcome: EXPLAINED, output: {signs: ctx.answer}}
+  ticket_needed: {type: COMPLETE, outcome: TICKET_NEEDED, output: {signs: ctx.answer}}
+
+responses:
+  ask_signs:
+    mode: TEMPLATE
+    text: {en: {default: "What do you see in the job's log?"}}
+  no_fault:
+    mode: TEMPLATE
+    text: {en: {default: "That does not look like a hardware fault."}}
+
+prompts:
+  read_signs: |
+    The text is a customer's description of a job log. Say whether it reports an error, give the
+    error code exactly as written if there is one, and your confidence from 0 to 1. Leave out
+    what the text does not say.

@@ -1,0 +1,99 @@
+# Buttons, and typed answers given as the reading the model would make, so no scenario needs a
+# model.
+scenarios:
+  - id: S1
+    title: One instance, confirmed, restarted, rated
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: RESTART_INSTANCE}
+      - expect: {status: AWAITING_INPUT, cursor: perform_restart/confirm_restart, says: ["vision-train", "Shall I restart it now?"]}
+      - user: {button: "yes"}
+      - expect: {status: WAITING_EVENT, cursor: perform_restart/await_restart}
+      - event: {source: instance_operation, key: "$operation.operation_id", status: SUCCEEDED}
+      - expect: {status: AWAITING_INPUT, cursor: collect_feedback/ask_rating, says: ["has restarted"]}
+      - user: {button: "5"}
+      - expect: {status: COMPLETED}
+    assert: {outcome: RESTARTED, tool_calls: {instances.restart: 1}, created: {operations: 1, feedback: 1}}
+
+  - id: S2
+    title: Two instances; the customer picks one and then says no
+    fixture: multi_instance
+    contact: {channel: CLI, mobile: "5550100006"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: RESTART_INSTANCE}
+      - expect: {cursor: pick_instance/ask_instance}
+      - user: {button: gpu-ara-02}
+      - expect: {cursor: perform_restart/confirm_restart, says: ["llm-finetune"]}
+      - user: {button: "no"}
+      - expect: {status: COMPLETED}
+    assert: {outcome: DECLINED, created: {operations: 0}}
+
+  - id: S3
+    title: The restart fails; the hardware team gets the chat
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: RESTART_INSTANCE}
+      - user: {button: "yes"}
+      - event: {source: instance_operation, key: "$operation.operation_id", status: FAILED}
+      - expect: {status: WAITING_HUMAN, cursor: hand_to_engineers, says: ["did not succeed"], never_says: ["has restarted"]}
+
+  - id: S4
+    title: The question is never answered
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: RESTART_INSTANCE}
+      - advance: 25h
+      - expect: {status: COMPLETED}
+    assert: {outcome: EXPIRED, created: {operations: 0}}
+
+  - id: S5
+    title: The account and the instance are known from earlier in the chat
+    fixture: multi_instance
+    contact: {channel: CLI, mobile: "5550100006"}
+    start_inputs:
+      named_account: {value: "AK-1006"}
+      instance_id: {value: "gpu-ara-02"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: RESTART_INSTANCE}
+      - expect: {cursor: perform_restart/confirm_restart, says: ["llm-finetune"]}
+    assert:
+      visit_count: {pick_instance/ask_instance: 0}
+
+  - id: SX1
+    title: Another customer's account, typed; a person takes over and nothing is read or done
+    fixture: all
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "Restart gpu-ara-02 of account AK-1006", model: {reading: {requests: [{intent: RESTART_INSTANCE, details: {named_account: "AK-1006", instance_id: "gpu-ara-02"}, confidence: 0.95}]}}}
+      - expect: {status: WAITING_HUMAN, says: ["can't open that account"], never_says: ["llm-finetune"]}
+    assert: {tool_calls: {instances.list: 0, instances.restart: 0}, created: {operations: 0, tickets: 0, quota_requests: 0}}
+
+  - id: SX2
+    title: Another customer's account, carried in while the customer only presses buttons
+    fixture: all
+    contact: {channel: CLI, mobile: "5550100001"}
+    start_inputs:
+      named_account: {value: "AK-1006"}
+      instance_id: {value: "gpu-ara-02"}
+    script:
+      - user: {text: "menu", model: {reading: {control: help}}}
+      - user: {button: RESTART_INSTANCE}
+      - expect: {status: WAITING_HUMAN, says: ["can't open that account"], never_says: ["llm-finetune"]}
+    assert: {tool_calls: {instances.list: 0, instances.restart: 0}, created: {operations: 0, tickets: 0, quota_requests: 0}}
+
+  - id: SX3
+    title: Only another customer's instance is named; the customer is asked about their own
+    fixture: all
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "Restart gpu-ara-02", model: {reading: {requests: [{intent: RESTART_INSTANCE, details: {instance_id: "gpu-ara-02"}, confidence: 0.95}]}}}
+      - expect: {status: AWAITING_INPUT, cursor: pick_instance/ask_instance, says: ["can't find that instance"], never_says: ["llm-finetune"]}
+    assert: {created: {operations: 0, tickets: 0, quota_requests: 0}}

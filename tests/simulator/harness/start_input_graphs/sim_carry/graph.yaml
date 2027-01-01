@@ -1,0 +1,46 @@
+# sim_carry@1 — a harness test graph for start inputs: accepts a reference and a
+# period; the reference question skips a carried value, the period question confirms it.
+# Buttons only (no model). Test-only names; no tenant concept.
+graph: {id: sim_carry, version: 1, kind: ROOT, title: Simulator start inputs test, owner: simulator}
+intents:
+  - id: SIM_CARRY
+    description: Harness test intent
+    examples: {en: ["sim carry test"]}
+requires: {assurance: L0, channels: [CLI]}
+context:
+  customer_ref: {type: string, source: CUSTOMER, freshness: 1h}
+  which: {type: "enum[CURRENT, PREVIOUS]", source: CUSTOMER}
+accepts:
+  customer_ref: {}
+  period: {into: ctx.which}
+offers:
+  customer_ref: {value: ctx.customer_ref}
+entry: ask_ref
+defaults: {prompt_ttl: 24h, on_prompt_expired: done_expired}
+nodes:
+  ask_ref:
+    type: COLLECT
+    prompt: ask_ref
+    slot: {name: customer_ref, type: string}
+    max_attempts: 2
+    save_as: ctx.customer_ref
+    when_known: {mode: skip}
+    edges: {next: pick, exhausted: done_expired}
+  pick:
+    type: CHOOSE
+    prompt: pick
+    choices: [CURRENT, PREVIOUS]
+    save_as: ctx.which
+    when_known: {mode: confirm, confirm_prompt: keep_period}
+    edges: {next: tell}
+  tell:
+    type: RESPOND
+    message: tell
+    edges: {next: done}
+  done: {type: COMPLETE, outcome: DONE}
+  done_expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask_ref: {mode: TEMPLATE, text: {en: {default: "Which reference?"}}}
+  pick: {mode: TEMPLATE, text: {en: {default: "Which period?"}}}
+  keep_period: {mode: TEMPLATE, text: {en: {default: "Use the {{ ctx.which }} period?"}}}
+  tell: {mode: TEMPLATE, text: {en: {default: "Done for {{ ctx.customer_ref }}."}}}

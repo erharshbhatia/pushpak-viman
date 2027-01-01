@@ -1,0 +1,18 @@
+# Test graph: asks for the number and returns nothing of it. Test-only names.
+graph: {id: toy_find, version: 1, kind: SUBGRAPH, title: Toy find}
+interface:
+  outcomes: [FOUND]
+context:
+  number: {type: string, source: CUSTOMER}
+entry: ask_number
+nodes:
+  ask_number:
+    type: COLLECT
+    prompt: ask_number
+    slot: {name: number, type: string, extract: pattern, pattern: '^\d{6}$'}
+    max_attempts: 2
+    save_as: ctx.number
+    edges: {next: found, exhausted: found}
+  found: {type: COMPLETE, outcome: FOUND}
+responses:
+  ask_number: {mode: TEMPLATE, text: {en: {default: "Which number shall I look up?"}}}

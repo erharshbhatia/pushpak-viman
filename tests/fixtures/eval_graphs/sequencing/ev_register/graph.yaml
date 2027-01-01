@@ -1,0 +1,101 @@
+# Eval fixture: asks the same 8-digit account number as ev_balance, looks the account
+# up, then a confirmation that gates a write (`requires_confirmation`): a second confirmed
+# write beside ev_pay's, so two writes open one confirmation at a time. The
+# write takes the looked-up record, not the typed slot, so the account question stays on the
+# workflow map and a value given earlier can be offered to it (a slot a gated write reads is
+# never offered, `question_map`).
+graph:
+  id: ev_register
+  version: 1
+  kind: ROOT
+  title: Email statements
+  connectors: [evalfx]
+
+intents:
+  - id: EV_REGISTER
+    description: The customer wants to sign up to receive their statements by email instead of on paper
+    examples: {en: ["send my statements by email", "go paperless"]}
+    buttons: [menu.ev_register]
+
+requires:
+  channels: [CLI]
+
+context:
+  account_ref:  {type: string, source: CUSTOMER}
+  record:       {type: evalfx.RecordView, source: ENTERPRISE}
+  registration: {type: evalfx.Registration, source: ENTERPRISE}
+
+entry: ask_account
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: expired
+
+nodes:
+  ask_account:
+    type: COLLECT
+    prompt: register_ask_account
+    slot: {name: account_ref, type: string, extract: auto, pattern: "\\d{8}"}
+    max_attempts: 3
+    save_as: ctx.account_ref
+    edges: {next: find_account, exhausted: closed}
+
+  find_account:
+    type: FETCH
+    calls:
+      record: {tool: evalfx.lookup_record, input: {key: ctx.account_ref}, save_as: ctx.record}
+    edges: {next: confirm_register, error: closed}
+
+  confirm_register:
+    type: CONFIRM
+    prompt: register_confirm
+    edges: {"yes": register, "no": not_registered}
+
+  register:
+    type: ACT
+    tool: evalfx.register_service
+    input: {key: ctx.record.key}
+    idempotency_key: "traversal.id + ':register'"
+    requires_confirmation: true
+    save_as: ctx.registration
+    edges: {confirmed: registered, failed: registered, unknown: registered}
+
+  registered:
+    type: INFORM
+    message: registered
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: REGISTERED
+
+  not_registered:
+    type: INFORM
+    message: not_registered
+    edges: {next: closed}
+
+  closed:
+    type: COMPLETE
+    outcome: NOT_REGISTERED
+
+  expired:
+    type: INFORM
+    message: register_expired
+    edges: {next: closed}
+
+responses:
+  register_ask_account:
+    mode: TEMPLATE
+    text: {en: {default: "Which 8-digit account should get statements by email?"}}
+  register_confirm:
+    mode: TEMPLATE
+    text: {en: {default: "Send the statements of account {{ ctx.account_ref }} by email from now on?"}}
+  registered:
+    mode: TEMPLATE
+    text: {en: {default: "Done. Statements will come by email."}}
+  not_registered:
+    mode: TEMPLATE
+    text: {en: {default: "Okay, nothing was changed."}}
+  register_expired:
+    mode: TEMPLATE
+    text: {en: {default: "I closed this because there was no reply. Nothing was changed."}}

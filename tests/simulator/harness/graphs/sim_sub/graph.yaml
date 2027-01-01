@@ -1,0 +1,33 @@
+# A subgraph with standalone scenarios (`input:`): `rengine sim run` reports its model use too.
+graph:
+  id: sim_sub
+  version: 1
+  kind: SUBGRAPH
+  title: Greet
+  description: Ask one yes/no question and finish
+  owner: test
+  connectors: []
+
+interface:
+  inputs:
+    name: {type: string}
+  outcomes: [DONE]
+
+context: {}
+
+entry: ask
+
+nodes:
+  ask:
+    type: CONFIRM
+    prompt: ask
+    edges: {yes: done, no: done}
+
+  done:
+    type: COMPLETE
+    outcome: DONE
+
+responses:
+  ask:
+    mode: TEMPLATE
+    text: {en: {default: "Hello {{ input.name }}, ready?"}}

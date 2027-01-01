@@ -1,0 +1,20 @@
+# Buttons, and typed answers given as the reading the model would make, so no scenario needs a
+# model.
+scenarios:
+  - id: H1
+    title: The chat goes to the support team
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {topic: "Usage and cost"}
+    script:
+      - expect: {status: WAITING_HUMAN, cursor: handoff/hand_over}
+
+  - id: H2
+    title: Nobody replies in time; the customer is told
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {}
+    script:
+      - advance: 16m
+      - expect: {status: COMPLETED, last_edge: sla_breach}
+    assert: {outcome: HANDED_OFF, visited: [handoff/tell_delay]}

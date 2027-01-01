@@ -1,0 +1,24 @@
+# sim_offer@1 — a harness test graph for offers: asks for a period and offers it
+# when it completes. Buttons only (no model). Test-only names; no tenant concept.
+graph: {id: sim_offer, version: 1, kind: ROOT, title: Simulator offers test, owner: simulator}
+intents:
+  - id: SIM_OFFER
+    description: Harness test intent that offers a period
+    examples: {en: ["sim offer test"]}
+requires: {assurance: L0, channels: [CLI]}
+context:
+  which: {type: "enum[CURRENT, PREVIOUS]", source: CUSTOMER}
+offers:
+  period: {value: ctx.which}
+entry: offer_pick
+defaults: {prompt_ttl: 24h, on_prompt_expired: done}
+nodes:
+  offer_pick:
+    type: CHOOSE
+    prompt: pick
+    choices: [CURRENT, PREVIOUS]
+    save_as: ctx.which
+    edges: {next: done}
+  done: {type: COMPLETE, outcome: OFFERED}
+responses:
+  pick: {mode: TEMPLATE, text: {en: {default: "Which period to offer?"}}}

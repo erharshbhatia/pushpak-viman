@@ -1,0 +1,9 @@
+# Rule fixture: v017_root_without_defaults
+graph: {id: main, version: 1, kind: ROOT, title: No defaults}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+entry: done
+nodes:
+  done: {type: COMPLETE, outcome: DONE}

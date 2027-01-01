@@ -1,0 +1,36 @@
+# Event tests: a HANDOFF with an SLA from params, a release edge and an SLA-breach edge.
+graph: {id: handoff_flow, version: 1, kind: ROOT, title: Hand off to a person}
+intents:
+  - {id: handoff_flow, description: Talk to a person, examples: {en: ["agent please"]}}
+params:
+  handoff_sla: 10m
+context:
+  topic: {type: string, source: COMPUTED}
+entry: set_topic
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+nodes:
+  set_topic:
+    type: SET
+    set: {ctx.topic: "'a refund'"}
+    edges: {next: to_agent}
+  to_agent:
+    type: HANDOFF
+    queue: support
+    reason_codes: "['CUSTOMER_REQUEST', 'REFUND']"
+    summary: summary
+    customer_message: connecting
+    voice_transfer_to: support_line
+    sla: params.handoff_sla
+    edges: {release: back, sla_breach: breached}
+  back: {type: RESPOND, message: back_msg, edges: {next: done}}
+  breached: {type: RESPOND, message: breach_msg, edges: {next: done_breached}}
+  done: {type: COMPLETE, outcome: RELEASED}
+  done_breached: {type: COMPLETE, outcome: SLA_BREACHED}
+  expired: {type: RESPOND, message: expired, edges: {next: closed}}
+  closed: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  expired: {mode: TEMPLATE, text: {en: {default: "Expired."}}}
+  summary: {mode: TEMPLATE, text: {en: {default: "Customer asks about {{ ctx.topic }}."}}}
+  connecting: {mode: TEMPLATE, text: {en: {default: "Connecting you to a colleague."}}}
+  back_msg: {mode: TEMPLATE, text: {en: {default: "Thanks for waiting; you are back with me."}}}
+  breach_msg: {mode: TEMPLATE, text: {en: {default: "Sorry, nobody is free right now."}}}

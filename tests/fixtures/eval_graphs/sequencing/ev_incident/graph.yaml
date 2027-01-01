@@ -1,0 +1,56 @@
+# Eval fixture: answers at once with no question, then asks a feedback question. In
+# the background lane its answer is sent in the same turn and only the feedback question is
+# held.
+graph:
+  id: ev_incident
+  version: 1
+  kind: ROOT
+  title: Service incident
+
+intents:
+  - id: EV_INCIDENT
+    description: The customer asks whether there is an incident affecting the service in their region right now
+    examples: {en: ["is there an incident in my region", "is the service down"]}
+    buttons: [menu.ev_incident]
+
+requires:
+  channels: [CLI]
+
+context: {}
+
+entry: tell
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done
+
+nodes:
+  tell:
+    type: INFORM
+    message: incident_status
+    edges: {next: helpful}
+
+  helpful:
+    type: CONFIRM
+    prompt: incident_helpful
+    edges: {"yes": thanks, "no": thanks}
+
+  thanks:
+    type: INFORM
+    message: incident_thanks
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: TOLD
+
+responses:
+  incident_status:
+    mode: TEMPLATE
+    text: {en: {default: "There is no reported incident in your region right now."}}
+  incident_helpful:
+    mode: TEMPLATE
+    text: {en: {default: "Did that answer your question?"}}
+  incident_thanks:
+    mode: TEMPLATE
+    text: {en: {default: "Thank you for letting us know."}}

@@ -1,0 +1,43 @@
+# Tests of emergency@1. A handmade UI fixture, run by the browser suite; a message with a `model` reading needs no Gemini.
+scenarios:
+  - id: E1
+    title: Smoke gives safety advice, a ticket and a person
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "There is smoke coming from my rack!", model: {reading: {hazard: true}}}
+      - expect: {cursor: ask_place, status: AWAITING_INPUT, says: ["Leave the data hall"]}
+      - user: {text: "Hall 2, rack 14", model: {act: ANSWER}}
+      - expect: {cursor: call_person_with_ticket, status: WAITING_HUMAN, says: ["Urgent ticket", "being called"]}
+    assert:
+      visited: [note_danger, safety_first, ask_place, find_contact, open_urgent_ticket, tell_ticket, call_person_with_ticket]
+      tool_calls: {accounts.find: 1, tickets.create: 1}
+      created: {tickets: 1}
+
+  - id: E2
+    title: No answer about the place never holds up the call
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: {text: "sparks behind the cabinet", model: {reading: {hazard: true}}}
+      - expect: {cursor: ask_place}
+      - advance: "2m"
+      - expect: {cursor: call_person_with_ticket, status: WAITING_HUMAN}
+    assert:
+      visited: [ask_place, no_place, find_contact, open_urgent_ticket, call_person_with_ticket]
+
+  - id: E3
+    title: Nobody picks up in five minutes
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    script:
+      - user: "menu"
+      - user: {button: DATA_HALL_EMERGENCY}
+      - expect: {cursor: ask_place}
+      - user: {text: "cage 4", model: {act: ANSWER}}
+      - expect: {cursor: call_person_with_ticket}
+      - advance: "5m"
+      - expect: {status: COMPLETED, says: ["still calling"]}
+    assert:
+      outcome: NO_ANSWER
+      visited: [call_person_with_ticket, tell_still_calling]

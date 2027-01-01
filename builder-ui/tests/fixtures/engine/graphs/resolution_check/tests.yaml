@@ -1,0 +1,43 @@
+# Tests of resolution_check@1. A handmade UI fixture, run by the browser suite; a message with a `model` reading needs no Gemini.
+# Run through diagnose_gpu_issue.
+scenarios:
+  - id: R1
+    title: Not solved, so the next check is tried
+    fixture: overheating
+    contact: {channel: CLI, mobile: "5550100002"}
+    script:
+      - user: {text: "My training job on the GPU is very slow", model: {act: NEW_INTENT, intent: GPU_PROBLEM}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_instance}
+      - user: {text: "gpu-sun-01", model: {act: ANSWER}}
+      - expect: {cursor: ask_busy}
+      - user: {button: "yes"}
+      - expect: {cursor: check_slowdown/ask_job}
+      - user: {text: "PyTorch", model: {act: ANSWER}}
+      - expect: {cursor: check_slowdown/resolution_check/ask_solved}
+      - user: {button: "no"}
+      - expect: {cursor: check_slowdown/ask_log}
+    assert:
+      visited: [check_slowdown/resolution_check/ask_solved, check_slowdown/resolution_check/list_untried, check_slowdown/resolution_check/take_next, check_slowdown/resolution_check/try_next]
+
+  - id: R2
+    title: Solved at once
+    fixture: overheating
+    contact: {channel: CLI, mobile: "5550100002"}
+    script:
+      - user: {text: "My training job on the GPU is very slow", model: {act: NEW_INTENT, intent: GPU_PROBLEM}}
+      - expect: {cursor: find_account/confirm_account, status: AWAITING_INPUT}
+      - user: {button: "yes"}
+      - expect: {cursor: ask_instance}
+      - user: {text: "gpu-sun-01", model: {act: ANSWER}}
+      - expect: {cursor: ask_busy}
+      - user: {button: "yes"}
+      - expect: {cursor: check_slowdown/ask_job}
+      - user: {text: "PyTorch", model: {act: ANSWER}}
+      - expect: {cursor: check_slowdown/resolution_check/ask_solved}
+      - user: {button: "yes"}
+      - expect: {status: COMPLETED}
+    assert:
+      visited: [check_slowdown/resolution_check/tell_great, check_slowdown/resolution_check/solved]
+      created: {tickets: 0}

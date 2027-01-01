@@ -1,0 +1,17 @@
+# The event sources of the test tenant (replaces config/event_sources.yaml in its tests).
+renewal:
+  title: Renewal decisions
+  kind: AUTHORITATIVE
+  secret_env: RE_SECRET_RENEWAL
+  model: tests.reserve.models:RenewalEvent
+  event_id_field: event_id
+  key_field: request_id
+
+approval_page:
+  title: Clicks on the approval page
+  kind: HINT
+  secret_env: RE_SECRET_APPROVAL_PAGE
+  model: tests.reserve.models:ApprovalPageEvent
+  event_id_field: event_id
+  key_field: request_id
+  correlation_source: renewal

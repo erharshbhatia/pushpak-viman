@@ -1,0 +1,1094 @@
+.flow-canvas .line.coverage-covered.coverage-solid {
+  stroke-dasharray: none;
+}
+.flow-canvas .line.coverage-uncovered.coverage-red {
+  stroke: var(--danger, #c43b3b);
+  stroke-dasharray: 7 5;
+}
+/*
+ * The flow canvas, from the n8n-style prototype. Every rule is scoped under
+ * .flow-canvas so nothing reaches the rest of the builder.
+ */
+.flow-canvas {
+  --bg: #f5f6f8;
+  --ink: #1f2933;
+  --muted: #6b7682;
+  --line: #a7b0ba;
+  --line-strong: #7d8894;
+  --red: #d64545;
+  --red-soft: #fdeaea;
+  --green: #1f9d55;
+  --green-soft: #e3f6ea;
+  --panel: #ffffffee;
+  --border: #dde1e6;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+}
+.flow-canvas {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--bg);
+}
+.flow-canvas .flow-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+/* The canvas's own "Drawing…" and layout error only: the node panel in the side column has its
+   own `.error` rows (findings, checks), which must stay in the flow of the panel. */
+.flow-canvas .flow-stage > .loading,
+.flow-canvas .flow-stage > .error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.flow-canvas .flow-stage > .error {
+  color: var(--red);
+}
+.flow-canvas .react-flow__node {
+  cursor: pointer;
+}
+/* Only a step comes to the front: a hovered row box or stage frame would cover its steps. */
+.flow-canvas .react-flow__node-step:hover {
+  z-index: 1000 !important;
+}
+.flow-canvas .react-flow__handle {
+  width: 6px;
+  height: 6px;
+  min-width: 0;
+  min-height: 0;
+  background: #c3c9d0;
+  border: none;
+  transform: translate(-50%, -50%);
+  opacity: 0;
+}
+.flow-canvas .fnode {
+  position: relative;
+}
+.flow-canvas .fnode .shape {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1.6px solid var(--accent);
+  background: var(--soft);
+  color: var(--accent);
+  box-shadow: 0 1px 2px #0000000f;
+  transition: box-shadow 120ms var(--ease-out);
+}
+.flow-canvas .fnode .shape.round {
+  border-radius: 50%;
+}
+.flow-canvas .fnode:hover .shape {
+  box-shadow: 0 0 0 4px #0000000d;
+}
+.flow-canvas .fnode.is-selected .shape {
+  box-shadow: 0 0 0 3px #ff6d5a88;
+  border-color: #ff6d5a;
+}
+.flow-canvas .fnode .name {
+  position: absolute;
+  left: 0;
+  text-align: center;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--ink);
+  overflow-wrap: break-word;
+  padding: 0 2px;
+}
+/* The two-line clamp sits on the name's own spans, so the box a name measures is the box it draws:
+   a long name never reaches past its node into the one below (an inline span's box would). */
+.flow-canvas .fnode .name .full,
+.flow-canvas .fnode .name .short {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  /* Room for the clamp's "…", which is drawn past the last word: without it a dot is cut off. */
+  margin: 0 -8px;
+  padding: 0 8px;
+}
+.flow-canvas .fnode .name .short {
+  display: none;
+}
+.flow-canvas .flow-stage.far .fnode .name .full {
+  display: none;
+}
+.flow-canvas .flow-stage.far .fnode .name .short {
+  display: -webkit-box;
+}
+.flow-canvas .flow-stage.far .fnode .name {
+  font-size: calc(13px * var(--name-scale));
+  line-height: calc(15px * var(--name-scale));
+}
+.flow-canvas .flow-stage.far .fnode.k-marker .name,
+.flow-canvas .flow-stage.far .fnode.k-jump .name {
+  font-size: calc(11px * var(--name-scale));
+  line-height: calc(13px * var(--name-scale));
+}
+.flow-canvas .fnode.k-marker .name,
+.flow-canvas .fnode.k-jump .name {
+  font-size: 11px;
+  line-height: 13px;
+  color: var(--muted);
+}
+.flow-canvas .fnode.k-end .name {
+  font-size: 12px;
+  line-height: 15px;
+}
+.flow-canvas .fnode.k-jump .shape {
+  border-style: dashed;
+}
+.flow-canvas .g-talk {
+  --accent: #3b74d8;
+  --soft: #eaf1fd;
+}
+.flow-canvas .g-lookup {
+  --accent: #178a7c;
+  --soft: #e4f5f2;
+}
+.flow-canvas .g-act {
+  --accent: #d9792b;
+  --soft: #fff1e4;
+}
+.flow-canvas .g-decide {
+  --accent: #7b4fd6;
+  --soft: #f2ecfe;
+}
+.flow-canvas .g-wait {
+  --accent: #b08300;
+  --soft: #fdf5d8;
+}
+.flow-canvas .g-ai {
+  --accent: #c2408f;
+  --soft: #fde8f3;
+}
+.flow-canvas .g-reuse {
+  --accent: #56677a;
+  --soft: #edf0f3;
+}
+.flow-canvas .g-finish {
+  --accent: #2f9e57;
+  --soft: #e7f6ec;
+}
+.flow-canvas .g-fail {
+  --accent: #c53030;
+  --soft: #fdeaea;
+}
+.flow-canvas .g-person {
+  --accent: #c2553a;
+  --soft: #fdeee9;
+}
+.flow-canvas .fnode.is-dim {
+  opacity: 0.32;
+}
+.flow-canvas .fnode.is-run .shape {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px #1f9d5533;
+}
+.flow-canvas .run-check {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--green);
+  color: #fff;
+  font-size: 10px;
+  display: grid;
+  place-items: center;
+}
+.flow-canvas .fail-badge {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  z-index: 5;
+}
+.flow-canvas .fail-dot {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--red);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
+  border: 2px solid #fff;
+}
+.flow-canvas .fail-badge.on-run .fail-dot {
+  box-shadow: 0 0 0 3px #1f9d5555;
+}
+.flow-canvas .fail-to {
+  font-size: 10px;
+  color: var(--red);
+  background: #fff;
+  border: 1px solid #f3c2c2;
+  border-radius: 8px;
+  padding: 0 5px;
+  white-space: nowrap;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.flow-canvas .fail-badge .tip {
+  display: none;
+  position: absolute;
+  top: 20px;
+  left: 0;
+  min-width: 260px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  box-shadow: 0 6px 20px #0000001f;
+  font-size: 12px;
+  color: var(--ink);
+  cursor: default;
+}
+.flow-canvas .fail-badge:hover .tip {
+  display: block;
+}
+.flow-canvas .tip-title {
+  font-weight: 600;
+  color: var(--red);
+  margin-bottom: 4px;
+}
+.flow-canvas .tip-row {
+  display: flex;
+  gap: 6px;
+  padding: 2px 0;
+}
+.flow-canvas .tip-arrow {
+  color: var(--muted);
+}
+.flow-canvas .tip-foot {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.flow-canvas .loop-badge {
+  position: absolute;
+  font-size: 10px;
+  white-space: nowrap;
+  color: #5b6b7a;
+  background: #fff;
+  border: 1px dashed #b4bec8;
+  border-radius: 8px;
+  padding: 0 5px;
+  z-index: 4;
+}
+.flow-canvas .row-box {
+  border-radius: 14px;
+  background: #ffffff8c;
+  border: 1px solid #e6e9ed;
+}
+.flow-canvas .row-title {
+  position: absolute;
+  top: 6px;
+  left: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #8a94a0;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.flow-canvas .line {
+  stroke: var(--line);
+  stroke-width: 1.6;
+}
+.flow-canvas .line.is-spine {
+  stroke: var(--line-strong);
+  stroke-width: 2.2;
+}
+.flow-canvas .line.is-failure {
+  stroke: var(--red);
+  stroke-dasharray: 5 4;
+  stroke-width: 1.3;
+}
+.flow-canvas .line.is-loop {
+  stroke-dasharray: 6 5;
+}
+.flow-canvas .line.is-run {
+  stroke: var(--green);
+  stroke-width: 3;
+}
+.flow-canvas .line.is-dim {
+  opacity: 0.25;
+}
+.flow-canvas .edge-label {
+  position: absolute;
+  pointer-events: all;
+  font-size: 10px;
+  line-height: 13px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: #fff;
+  border: 1px solid #d5dae0;
+  color: #4a5562;
+  white-space: nowrap;
+  max-width: 88px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 2;
+}
+.flow-canvas .edge-label.is-failure {
+  color: var(--red);
+  border-color: #f3c2c2;
+}
+.flow-canvas .edge-label.is-run {
+  border-color: var(--green);
+  color: #146c3b;
+  background: var(--green-soft);
+}
+.flow-canvas .edge-label.is-dim {
+  opacity: 0.35;
+}
+.flow-canvas .panel {
+  position: absolute;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 2px 10px #0000000d;
+  font-size: 12px;
+  z-index: 10;
+}
+.flow-canvas .fail-panel {
+  top: 12px;
+  left: 12px;
+  max-width: 440px;
+  padding: 8px 10px;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.flow-canvas .legend {
+  left: 12px;
+  bottom: 12px;
+  padding: 6px 8px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  max-width: 640px;
+}
+.flow-canvas .legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+.flow-canvas .legend-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  display: inline-grid;
+  place-items: center;
+  border: 1.4px solid var(--accent);
+  background: var(--soft);
+  color: var(--accent);
+}
+.flow-canvas .metrics {
+  right: 12px;
+  bottom: 12px;
+  padding: 6px 10px;
+  min-width: 280px;
+  font-size: 11px;
+}
+.flow-canvas .metrics-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.flow-canvas .metrics table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.flow-canvas .metrics td {
+  padding: 1px 0;
+}
+.flow-canvas .metrics td + td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  padding-left: 12px;
+  font-weight: 600;
+}
+.flow-canvas .metrics tr.ok td + td {
+  color: var(--green);
+}
+.flow-canvas .metrics tr.warn td + td {
+  color: #c27c0e;
+}
+.flow-canvas .muted {
+  color: var(--muted);
+  font-weight: 400;
+}
+.flow-canvas .small {
+  font-size: 11px;
+}
+.flow-canvas .link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #3b5bdb;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+.flow-canvas .link:hover {
+  text-decoration: underline;
+}
+.flow-canvas .drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 420px;
+  background: #fff;
+  border-left: 1px solid var(--border);
+  box-shadow: -8px 0 24px #00000014;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+.flow-canvas .drawer-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 14px 14px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.flow-canvas .drawer-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  color: var(--accent);
+  border: 1.6px solid var(--accent);
+}
+.flow-canvas .drawer-titles {
+  flex: 1;
+  min-width: 0;
+}
+.flow-canvas .drawer-titles h2 {
+  margin: 2px 0 0;
+  font-size: 16px;
+  line-height: 20px;
+}
+.flow-canvas .drawer-kind {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.flow-canvas .drawer-body {
+  overflow: auto;
+  padding: 4px 14px 20px;
+}
+.flow-canvas .drawer section {
+  padding: 10px 0;
+  border-bottom: 1px solid #eef0f3;
+}
+.flow-canvas .drawer h3 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.flow-canvas .sentence {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+.flow-canvas .note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.flow-canvas .settings {
+  margin: 0;
+}
+.flow-canvas .setting {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 8px;
+  padding: 5px 0;
+}
+.flow-canvas .setting dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.flow-canvas .setting dd {
+  margin: 0;
+}
+.flow-canvas .quote {
+  background: #f6f8fa;
+  border-left: 3px solid #c9d2dc;
+  padding: 6px 8px;
+  border-radius: 4px;
+  white-space: pre-wrap;
+}
+.flow-canvas .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+.flow-canvas .chip {
+  font-size: 11px;
+  background: #eef1f4;
+  border-radius: 10px;
+  padding: 1px 8px;
+  color: #3e4a57;
+}
+.flow-canvas .exits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.flow-canvas .exits li {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  padding: 4px 0;
+}
+.flow-canvas .exits li.is-failure .exit-words {
+  color: var(--red);
+}
+.flow-canvas .exit-arrow {
+  color: var(--muted);
+}
+.flow-canvas .exit-tags {
+  display: inline-flex;
+  gap: 4px;
+}
+.flow-canvas .tag {
+  font-size: 10px;
+  border-radius: 8px;
+  padding: 0 6px;
+  background: #eef1f4;
+  color: #4a5562;
+}
+.flow-canvas .tag.red {
+  background: var(--red-soft);
+  color: var(--red);
+}
+.flow-canvas .tag.muted {
+  background: #fff;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.flow-canvas .raw pre {
+  font-size: 11px;
+  background: #f6f8fa;
+  padding: 8px;
+  border-radius: 6px;
+  overflow: auto;
+  max-height: 260px;
+}
+.flow-canvas .raw summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* --- Editing ------------------------------------------------------------------- */
+.flow-canvas .flow-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.flow-canvas .flow-body .flow-stage {
+  min-width: 0;
+}
+.flow-canvas .small {
+  font-size: 11px;
+}
+.flow-canvas.is-editing .fnode.is-editable .shape {
+  cursor: grab;
+}
+.flow-canvas.is-editing .react-flow__node.selected .fnode .shape {
+  box-shadow: 0 0 0 3px #3b82f688;
+  border-color: #3b82f6;
+}
+.flow-canvas.is-editing .react-flow__handle {
+  opacity: 0;
+}
+.flow-canvas.is-editing .react-flow__node:hover .react-flow__handle,
+.flow-canvas.is-editing .react-flow__node.selected .react-flow__handle,
+.flow-canvas.is-editing .react-flow__handle.connectingfrom,
+.flow-canvas.is-editing .react-flow__handle.connectingto {
+  opacity: 1;
+  background: #ff6d5a;
+}
+.flow-canvas .react-flow__handle.new-exit {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  line-height: 1;
+  color: #fff;
+  cursor: crosshair;
+}
+.flow-canvas .line-hit {
+  stroke: transparent;
+  stroke-width: 12;
+  pointer-events: stroke;
+}
+.flow-canvas .line.is-chosen {
+  stroke: #3b82f6;
+  stroke-width: 3;
+}
+.flow-canvas .fnode.is-broken .shape {
+  border-color: var(--red);
+  border-style: dashed;
+}
+.flow-canvas .broken-dot {
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--red);
+  color: #fff;
+  font-size: 11px;
+  display: grid;
+  place-items: center;
+}
+.flow-canvas .drawer-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.flow-canvas .drawer-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.flow-canvas .drawer-name input:not([data-slot]),
+.flow-canvas .exit-target,
+.flow-canvas .add-exit select:not([data-slot]) {
+  font: inherit;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  max-width: 100%;
+}
+.flow-canvas .drawer-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.flow-canvas .drawer-actions button:not([data-slot]),
+.flow-canvas .add-exit button:not(.link, [data-slot]) {
+  font: inherit;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+.flow-canvas .drawer-actions button.danger:not([data-slot]) {
+  color: var(--red);
+  border-color: #f0b4b4;
+}
+.flow-canvas .exit-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.flow-canvas .exit-target {
+  max-width: 200px;
+}
+.flow-canvas .add-exit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+}
+.flow-canvas .add-exit select:not([data-slot]) {
+  max-width: 160px;
+}
+.flow-canvas .flow-start-here {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 340px;
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px dashed #b9c0c8;
+  border-radius: 10px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* Stages: frames behind expanded stages, a card per collapsed stage, the stage view.
+   Scoped here so they stand alone. */
+.flow-canvas .stage-frame {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 1.5px solid #c4b5fd;
+  border-radius: 14px;
+  background: rgba(124, 58, 237, 0.035);
+  pointer-events: none;
+}
+.flow-canvas .stage-frame[data-path="on"] {
+  border-color: #7c3aed;
+}
+.flow-canvas .stage-frame[data-path="off"] {
+  opacity: 0.4;
+}
+.flow-canvas .stage-bar {
+  pointer-events: all;
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  max-width: 100%;
+  box-sizing: border-box;
+  font-size: 12px;
+  color: #5b21b6;
+  /* Zoomed out the bar grows with the names (--name-scale), within the room above the steps. */
+  zoom: clamp(1, var(--name-scale, 1), 1.4);
+}
+.flow-canvas .stage-bar button {
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: #5b21b6;
+  font-size: 13px;
+  padding: 0 3px;
+}
+.flow-canvas .stage-bar input {
+  font-weight: 700;
+  font-size: 13px;
+  color: #3b0764;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  padding: 1px 4px;
+  min-width: 0;
+}
+.flow-canvas .stage-bar input:not([readonly]):hover,
+.flow-canvas .stage-bar input:focus {
+  border-color: #c4b5fd;
+  background: #fff;
+}
+.flow-canvas .stage-bar input:disabled {
+  color: #3b0764;
+  opacity: 1;
+}
+.flow-canvas .stage-count {
+  color: #6b7280;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.flow-canvas .stage-problems {
+  color: #b42318;
+  font-weight: 600;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.flow-canvas .stage-menu-wrap {
+  position: relative;
+}
+.flow-canvas .stage-menu {
+  position: absolute;
+  top: 22px;
+  left: 0;
+  z-index: 30;
+  background: #fff;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(16, 24, 40, 0.12);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 220px;
+}
+.flow-canvas .stage-menu button {
+  text-align: left;
+  color: #1f2328;
+  padding: 4px 6px;
+}
+.flow-canvas .stage-split {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #1f2328;
+  padding: 4px 6px;
+}
+.flow-canvas .fnode.k-stage .stage-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  place-items: stretch;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  background: #faf7ff;
+  border: 1.5px solid #a78bfa;
+  border-top-width: 4px;
+  border-radius: 12px;
+  color: #1f2328;
+  font-size: 12px;
+  text-align: left;
+  overflow: hidden;
+}
+.flow-canvas .fnode.k-stage.is-run .stage-card {
+  border-color: var(--green);
+}
+.flow-canvas .stage-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.flow-canvas .stage-card-header button {
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: #5b21b6;
+  padding: 0 4px 0 0;
+  font-size: 16px;
+  line-height: 1;
+}
+.flow-canvas .stage-card-title {
+  font-size: 13px;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.flow-canvas .stage-card-count {
+  color: #6b7280;
+  font-size: 11px;
+}
+.flow-canvas .stage-card-summary {
+  color: #475467;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.flow-canvas .stage-card-exits {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow: hidden;
+  font-size: 11px;
+}
+.flow-canvas .stage-exit {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+.flow-canvas .stage-chip.more {
+  flex: none;
+  color: #5b21b6;
+}
+.flow-canvas .stage-chip {
+  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #475467;
+  background: #f2f4f7;
+  border-radius: 8px;
+  padding: 0 6px;
+}
+.flow-canvas .stage-tile {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 3px solid #7c3aed;
+  border-radius: 16px;
+  background: #f5f3ff;
+  color: #3b0764;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  cursor: pointer;
+  text-align: center;
+  padding: 24px;
+  font-family: inherit;
+}
+.flow-canvas .stage-tile-title {
+  font-weight: 700;
+  line-height: 1.15;
+}
+.flow-canvas .stage-tile-count {
+  line-height: 1.3;
+  color: #6d28d9;
+}
+.flow-canvas .stage-tile[data-path="off"] {
+  opacity: 0.35;
+}
+.flow-canvas .stage-tile.endings {
+  border-color: #98a2b3;
+  background: #f2f4f7;
+  color: #344054;
+  cursor: default;
+}
+.flow-canvas .drawer-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+/* --- The side column on the draft: one node editor panel ---- */
+.flow-canvas .flow-side {
+  flex: none;
+  width: 460px;
+  min-height: 0;
+  overflow-y: auto;
+  background: #fff;
+  border-left: 1px solid var(--border);
+  box-shadow: -8px 0 24px #00000014;
+  z-index: 20;
+}
+.flow-canvas .flow-side .node-panel {
+  width: auto;
+  overflow: visible;
+  border-left: none;
+  border-top: none;
+}
+
+/* Diff marks: a removed step and line are dashed. */
+.flow-canvas .fnode.is-added .shape {
+  border-color: #12b76a;
+  box-shadow: 0 0 0 3px #12b76a55;
+}
+.flow-canvas .fnode.is-changed .shape {
+  border-color: #f79009;
+  box-shadow: 0 0 0 3px #f7900955;
+}
+.flow-canvas .fnode.is-removed .shape {
+  border-color: #d92d20;
+  border-style: dashed;
+  box-shadow: 0 0 0 3px #d92d2033;
+}
+.flow-canvas .fnode.is-removed .name {
+  text-decoration: line-through;
+}
+.flow-canvas .diff-dot {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+.flow-canvas .diff-dot.is-added {
+  background: #12b76a;
+}
+.flow-canvas .diff-dot.is-changed {
+  background: #f79009;
+}
+.flow-canvas .diff-dot.is-removed {
+  background: #d92d20;
+}
+.flow-canvas .line.is-added {
+  stroke: #12b76a;
+  stroke-width: 2;
+}
+.flow-canvas .line.is-changed {
+  stroke: #f79009;
+  stroke-width: 2;
+}
+.flow-canvas .line.is-removed {
+  stroke: #d92d20;
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+
+/* Search: the steps found are ringed in the accent colour. */
+.flow-canvas .fnode.is-match .shape {
+  box-shadow: 0 0 0 4px #7c3aed66;
+  border-color: #7c3aed;
+}
+/* The views' step strip moves left of the details drawer when both are open. */
+.flow-canvas .flow-stage.has-drawer .path-strip {
+  right: calc(420px + 12px);
+}
+
+/* The last validation's findings on a step (bottom left, clear of the broken and diff dots),
+   the toolbar's count in the verdict's words, and the start. */
+.flow-canvas .problem-badge {
+  position: absolute;
+  bottom: -8px;
+  left: -8px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--red);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+  cursor: pointer;
+}
+.flow-canvas .problem-badge.is-warning {
+  background: #b08300;
+}
+.flow-canvas .start-mark {
+  position: absolute;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--green);
+  pointer-events: none;
+}
+
+.flow-canvas .line.diagnosis-planned {
+  stroke: #7c3aed;
+  stroke-width: 3px;
+  stroke-dasharray: 8 5;
+  opacity: 1;
+}
+.flow-canvas .line.diagnosis-taken {
+  stroke: #0369a1;
+  stroke-width: 4px;
+  stroke-dasharray: none;
+  opacity: 1;
+}

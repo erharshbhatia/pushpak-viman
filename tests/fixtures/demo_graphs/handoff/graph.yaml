@@ -1,0 +1,70 @@
+# handoff@1: the customer asked for a person. Offer self-service once, then hand over.
+graph:
+  id: handoff
+  version: 1
+  kind: SUBGRAPH
+  title: Talk to a person
+  description: Offer self-service once, then hand the conversation to the support team
+  owner: customer-support
+  connectors: []
+
+interface:
+  inputs:
+    topic: {type: string, required: false}    # what the customer was doing, if known
+  outcomes: [SELF_SERVICE, HANDED_OFF]
+
+context: {}
+
+entry: offer_self_service
+
+nodes:
+  offer_self_service:
+    type: CONFIRM
+    description: Offered once; "yes" goes to a person, "no" or no answer stays self-service
+    prompt: offer_self_service
+    prompt_ttl: 24h
+    edges: {yes: handoff, no: self_service, timeout: done_self_service}
+
+  self_service:
+    type: INFORM
+    message: self_service
+    edges: {next: done_self_service}
+
+  handoff:
+    type: HANDOFF
+    queue: customer_support
+    reason_codes: "['CUSTOMER_REQUEST']"
+    summary: handoff_summary
+    customer_message: handoff_customer
+    sla: 15m
+    edges: {release: done_handed_off, sla_breach: sla_apology}
+
+  sla_apology:
+    type: INFORM
+    message: sla_apology
+    edges: {next: done_handed_off}
+
+  done_self_service:
+    type: COMPLETE
+    outcome: SELF_SERVICE
+
+  done_handed_off:
+    type: COMPLETE
+    outcome: HANDED_OFF
+
+responses:
+  offer_self_service:
+    mode: TEMPLATE
+    text: {en: {default: "I can connect you to our support team. I can also help right here with renewing a reservation or a slow job. Would you still like to talk to a person?"}}
+  self_service:
+    mode: TEMPLATE
+    text: {en: {default: "Sure. Tell me what you need and I'll help."}}
+  handoff_customer:
+    mode: TEMPLATE
+    text: {en: {default: "I'm connecting you to our support team. Someone will reply here shortly."}}
+  handoff_summary:
+    mode: TEMPLATE
+    text: {en: {default: "Customer asked to talk to a person{% if input.topic is defined %} while in {{ input.topic }}{% endif %}."}}
+  sla_apology:
+    mode: TEMPLATE
+    text: {en: {default: "Sorry for the wait. Our team is still on it and will reply here."}}

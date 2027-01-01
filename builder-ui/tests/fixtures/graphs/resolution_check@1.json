@@ -1,0 +1,203 @@
+{
+  "graph_id": "resolution_check",
+  "version": 1,
+  "kind": "SUBGRAPH",
+  "spec": {
+    "graph": {
+      "id": "resolution_check",
+      "version": 1,
+      "kind": "SUBGRAPH",
+      "title": "Check whether the problem is solved",
+      "description": "Ask whether the advice helped, and hand back the next check that was not tried",
+      "owner": "support-desk",
+      "connectors": []
+    },
+    "intents": null,
+    "interface": {
+      "inputs": {
+        "topic": {
+          "type": "string",
+          "required": true
+        },
+        "tried": {
+          "type": "list<string>",
+          "required": true
+        },
+        "checks": {
+          "type": "list<string>",
+          "required": true
+        }
+      },
+      "outputs": {
+        "next_check": {
+          "type": "string",
+          "required": true
+        },
+        "tried": {
+          "type": "list<string>",
+          "required": true
+        }
+      },
+      "outcomes": [
+        "SOLVED",
+        "TRY_NEXT",
+        "OUT_OF_CHECKS"
+      ]
+    },
+    "requires": null,
+    "params": {},
+    "types": {},
+    "context": {
+      "untried": {
+        "type": "list<string>",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "next_check": {
+        "type": "string",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      }
+    },
+    "entry": "ask_solved",
+    "defaults": null,
+    "nodes": {
+      "ask_solved": {
+        "edges": {
+          "yes": "tell_great",
+          "no": "list_untried"
+        },
+        "type": "CONFIRM",
+        "title": null,
+        "description": "The same question after every piece of advice",
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_solved",
+        "prompt_ttl": null
+      },
+      "tell_great": {
+        "edges": {
+          "next": "solved"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "great"
+      },
+      "list_untried": {
+        "edges": {
+          "next": "any_untried"
+        },
+        "type": "SET",
+        "title": null,
+        "description": "Checks the caller offers that the customer has not done yet",
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.untried": "input.checks.filter(c, !(c in input.tried))"
+        }
+      },
+      "any_untried": {
+        "edges": {
+          "next": [
+            {
+              "when": "size(ctx.untried) > 0",
+              "to": "take_next"
+            },
+            {
+              "when": null,
+              "to": "out_of_checks"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "take_next": {
+        "edges": {
+          "next": "try_next"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.next_check": "ctx.untried[0]"
+        }
+      },
+      "solved": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "SOLVED",
+        "output": {
+          "tried": "input.tried"
+        }
+      },
+      "try_next": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "TRY_NEXT",
+        "output": {
+          "next_check": "ctx.next_check",
+          "tried": "input.tried + [ctx.next_check]"
+        }
+      },
+      "out_of_checks": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "OUT_OF_CHECKS",
+        "output": {
+          "tried": "input.tried"
+        }
+      }
+    },
+    "policies": {},
+    "responses": {
+      "ask_solved": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Did that solve the problem?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "great": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Great, glad it runs again."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {}
+  },
+  "layout": null
+}

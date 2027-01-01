@@ -1,0 +1,14 @@
+# Reading-test catalog: its description is the hazard definition given to the reading model.
+graph: {id: danger, version: 1, kind: ROOT, title: Emergency}
+intents:
+  - id: DANGER
+    description: Fire, smoke, sparks, an electric shock, an exposed live cable, a gas or coolant leak, or an injured person, happening now
+    examples:
+      en: ["the server hall is on fire", "someone was shocked by a rack"]
+requires: {channels: [CLI]}
+entry: say
+nodes:
+  say: {type: RESPOND, message: said, edges: {next: done}}
+  done: {type: COMPLETE, outcome: SHOWN}
+responses:
+  said: {mode: TEMPLATE, text: {en: {default: "Move away and keep others away."}}}

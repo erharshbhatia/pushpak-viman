@@ -1,0 +1,15 @@
+# Signed webhooks the engine accepts: POST /v1/webhooks/<source>.
+# The sender signs the raw body: `X-Signature-256: sha256=<hex HMAC-SHA256(secret, body)>`,
+# with the secret in the variable named by `secret_env`.
+#   model            validates the body and labels its `status` values for the builder
+#   event_id_field   the sender's own id of the event; a repeated id is ignored
+#   key_field        matches the reference a write registered through its operation's callbacks
+# AUTHORITATIVE events move a waiting run on; HINT events only make it check for itself.
+
+instance_operation:
+  title: Restart updates from the data centre
+  kind: AUTHORITATIVE
+  secret_env: RE_SECRET_INSTANCE_OPERATION
+  model: connectors_gpucloud.models:InstanceOperationEvent
+  event_id_field: event_id
+  key_field: operation_id

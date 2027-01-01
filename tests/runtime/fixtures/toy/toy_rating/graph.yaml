@@ -1,0 +1,44 @@
+# Toy subgraph: pick a rating from a fixed list, or skip.
+graph:
+  id: toy_rating
+  version: 1
+  kind: SUBGRAPH
+  title: Rate something
+
+interface:
+  inputs:
+    topic: {type: string}
+  outputs:
+    rating: {type: string}
+  outcomes: [RATED, SKIPPED]
+
+context:
+  rating: {type: string, source: CUSTOMER}
+
+entry: ask_rating
+
+nodes:
+  ask_rating:
+    type: CHOOSE
+    prompt: ask_rating
+    choices: ["1", "2", "3", "4", "5"]
+    extra_options: [{id: skip, label: skip_label}]
+    save_as: ctx.rating
+    edges: {next: rated, option.skip: skipped}
+
+  rated:
+    type: COMPLETE
+    outcome: RATED
+    output: {rating: ctx.rating}
+
+  skipped:
+    type: COMPLETE
+    outcome: SKIPPED
+
+responses:
+  ask_rating:
+    mode: TEMPLATE
+    text: {en: {default: "How would you rate {{ input.topic }} from 1 to 5?"}}
+  skip_label:
+    mode: TEMPLATE
+    text: {en: {default: "Skip"}}

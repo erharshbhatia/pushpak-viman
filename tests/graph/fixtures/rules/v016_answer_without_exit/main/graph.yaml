@@ -1,0 +1,21 @@
+# Rule fixture: v016_answer_without_exit (answer B has no `choice.B` exit and there is no `next`)
+graph: {id: main, version: 1, kind: ROOT, title: v016_answer_without_exit}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  pick: {type: string, source: CUSTOMER}
+entry: ask
+nodes:
+  ask:
+    type: CHOOSE
+    prompt: ask
+    choices: [A, B]
+    save_as: ctx.pick
+    edges: {choice.A: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "A or B?"}}}

@@ -1,0 +1,11 @@
+graph: {id: sub, version: 1, kind: SUBGRAPH, title: Sub, connectors: [reserve]}
+interface:
+  inputs:
+    account: {type: reserve.Account}
+    note: {type: string, required: false}
+  outputs:
+    summary: {type: string}
+  outcomes: [A]
+entry: done
+nodes:
+  done: {type: COMPLETE, outcome: A, output: {summary: "'checked'"}}

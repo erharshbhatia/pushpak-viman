@@ -1,0 +1,1095 @@
+{
+  "graph_id": "diagnose_gpu_issue",
+  "version": 1,
+  "kind": "ROOT",
+  "spec": {
+    "graph": {
+      "id": "diagnose_gpu_issue",
+      "version": 1,
+      "kind": "ROOT",
+      "title": "Diagnose a GPU problem",
+      "description": "Find the cause of slow, failing or unreachable GPUs from telemetry, then fix it or open a ticket",
+      "owner": "gpu-support",
+      "connectors": [
+        "gpucloud"
+      ]
+    },
+    "intents": [
+      {
+        "id": "GPU_PROBLEM",
+        "description": "Customer reports slow, failing, overheating or unreachable GPUs",
+        "examples": {
+          "en": [
+            "my training job is slow",
+            "CUDA out of memory all the time",
+            "one GPU disappeared",
+            "the GPUs are throttling",
+            "nvidia-smi shows an ECC error"
+          ],
+          "hi": [
+            "mera GPU bahut slow chal raha hai"
+          ]
+        },
+        "buttons": [
+          "menu.gpu_problem"
+        ]
+      }
+    ],
+    "interface": null,
+    "requires": {
+      "assurance": null,
+      "channels": [
+        "WEB",
+        "WHATSAPP",
+        "CLI"
+      ]
+    },
+    "params": {
+      "event_hours": 24,
+      "busy_pct": 85,
+      "max_name_tries": 3
+    },
+    "types": {
+      "EvidenceRef": {
+        "fields": {
+          "tool_call_id": {
+            "type": "string",
+            "required": true
+          },
+          "shows": {
+            "type": "string",
+            "required": true
+          }
+        }
+      },
+      "Finding": {
+        "fields": {
+          "cause": {
+            "type": "string",
+            "required": true
+          },
+          "evidence": {
+            "type": "list<local.EvidenceRef>",
+            "required": true
+          }
+        }
+      },
+      "Symptom": {
+        "fields": {
+          "kind": {
+            "type": "enum[SLOW, ERRORS, UNREACHABLE, OTHER]",
+            "required": true
+          },
+          "instance_id": {
+            "type": "string",
+            "required": false
+          },
+          "confidence": {
+            "type": "decimal",
+            "required": true
+          }
+        }
+      },
+      "Triage": {
+        "fields": {
+          "route": {
+            "type": "enum[MEMORY, SLOWDOWN, ENGINEER]",
+            "required": true
+          },
+          "basis": {
+            "type": "string",
+            "required": true
+          }
+        }
+      },
+      "CheckResult": {
+        "fields": {
+          "problem": {
+            "type": "string",
+            "required": false
+          },
+          "answers": {
+            "type": "string",
+            "required": false
+          },
+          "findings": {
+            "type": "string",
+            "required": false
+          }
+        }
+      },
+      "TicketResult": {
+        "fields": {
+          "ticket_id": {
+            "type": "string",
+            "required": false
+          },
+          "status": {
+            "type": "string",
+            "required": false
+          }
+        }
+      }
+    },
+    "context": {
+      "complaint": {
+        "type": "string",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "symptom": {
+        "type": "local.Symptom",
+        "source": "MODEL",
+        "freshness": null,
+        "pii": false
+      },
+      "account": {
+        "type": "gpucloud.Account",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "instances": {
+        "type": "list<gpucloud.Instance>",
+        "source": "ENTERPRISE",
+        "freshness": "NEAR",
+        "pii": false
+      },
+      "instance_id": {
+        "type": "string",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "target": {
+        "type": "gpucloud.Instance",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "health": {
+        "type": "gpucloud.InstanceHealth",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "events": {
+        "type": "list<gpucloud.InstanceEvent>",
+        "source": "ENTERPRISE",
+        "freshness": "NEAR",
+        "pii": false
+      },
+      "incidents": {
+        "type": "list<gpucloud.Incident>",
+        "source": "ENTERPRISE",
+        "freshness": "NEAR",
+        "pii": false
+      },
+      "articles": {
+        "type": "list<gpucloud.KnowledgeArticle>",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "incident": {
+        "type": "gpucloud.Incident",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "busy": {
+        "type": "bool",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      },
+      "route": {
+        "type": "local.Triage",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "finding": {
+        "type": "local.Finding",
+        "source": "MODEL",
+        "freshness": null,
+        "pii": false
+      },
+      "result": {
+        "type": "local.CheckResult",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      },
+      "ticket": {
+        "type": "local.TicketResult",
+        "source": "COMPUTED",
+        "freshness": null,
+        "pii": false
+      }
+    },
+    "entry": "keep_words",
+    "defaults": {
+      "prompt_ttl": "24h",
+      "on_prompt_expired": "expired_close"
+    },
+    "nodes": {
+      "keep_words": {
+        "edges": {
+          "next": "read_symptom"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.complaint": "has(turn.text) && size(turn.text) > 0 ? turn.text : 'GPU problem (menu button)'"
+        }
+      },
+      "read_symptom": {
+        "edges": {
+          "next": "find_customer",
+          "low_confidence": "find_customer",
+          "error": "find_customer"
+        },
+        "type": "EXTRACT",
+        "title": null,
+        "description": "What goes wrong, and the instance if the customer named one",
+        "timeout": null,
+        "guard": null,
+        "from": "ctx.complaint",
+        "prompt": "read_symptom",
+        "schema": "local.Symptom",
+        "min_confidence": 0.5,
+        "save_as": "ctx.symptom"
+      },
+      "find_customer": {
+        "edges": {
+          "FOUND": "load_instances",
+          "NOT_FOUND": "done_no_account"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "find_account@1",
+        "input": {
+          "purpose": "'DIAGNOSE'"
+        },
+        "save_as": "ctx"
+      },
+      "load_instances": {
+        "edges": {
+          "next": "named_instance",
+          "error": "handoff_no_data"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "instances": {
+            "tool": "instances.list",
+            "input": {
+              "account_id": "ctx.account.account_id"
+            },
+            "save_as": "ctx.instances",
+            "optional": false
+          }
+        },
+        "deadline": null
+      },
+      "named_instance": {
+        "edges": {
+          "next": [
+            {
+              "when": "has(ctx.symptom.instance_id) && ctx.instances.exists(i, i.instance_id == ctx.symptom.instance_id)",
+              "to": "use_named"
+            },
+            {
+              "when": null,
+              "to": "ask_instance"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": "The first message already named an instance the account has",
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "use_named": {
+        "edges": {
+          "next": "pick_target"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.instance_id": "has(ctx.symptom.instance_id) ? ctx.symptom.instance_id : UNKNOWN"
+        }
+      },
+      "ask_instance": {
+        "edges": {
+          "next": "reload_instances",
+          "exhausted": "handoff_no_instance"
+        },
+        "type": "COLLECT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_instance",
+        "prompt_ttl": null,
+        "retry_prompts": {
+          "2": "ask_instance_retry"
+        },
+        "slot": {
+          "name": "instance_id",
+          "type": "string",
+          "extract": "auto",
+          "pattern": "gpu-[a-z]{3}-\\d{2}",
+          "validate": "value.matches('^gpu-[a-z]{3}-[0-9]{2}$')"
+        },
+        "accept": [
+          "text"
+        ],
+        "max_attempts": "params.max_name_tries",
+        "save_as": "ctx.instance_id"
+      },
+      "reload_instances": {
+        "edges": {
+          "next": "owns_instance",
+          "error": "handoff_no_data"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": "The answer may come hours later, so the list is read again",
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "instances": {
+            "tool": "instances.list",
+            "input": {
+              "account_id": "ctx.account.account_id"
+            },
+            "save_as": "ctx.instances",
+            "optional": false
+          }
+        },
+        "deadline": null
+      },
+      "owns_instance": {
+        "edges": {
+          "next": [
+            {
+              "when": "ctx.instances.exists(i, i.instance_id == ctx.instance_id)",
+              "to": "pick_target"
+            },
+            {
+              "when": null,
+              "to": "ask_instance"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "pick_target": {
+        "edges": {
+          "next": "load_facts"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.target": "ctx.instances.filter(i, i.instance_id == ctx.instance_id)[0]"
+        }
+      },
+      "load_facts": {
+        "edges": {
+          "next": "known_incident",
+          "error": "handoff_no_data"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "health": {
+            "tool": "instances.get_health",
+            "input": {
+              "account_id": "ctx.account.account_id",
+              "instance_id": "ctx.target.instance_id"
+            },
+            "save_as": "ctx.health",
+            "optional": false
+          },
+          "events": {
+            "tool": "instances.list_events",
+            "input": {
+              "account_id": "ctx.account.account_id",
+              "instance_id": "ctx.target.instance_id",
+              "hours": "params.event_hours"
+            },
+            "save_as": "ctx.events",
+            "optional": false
+          },
+          "incidents": {
+            "tool": "incidents.list_active",
+            "input": {
+              "region": "ctx.target.region"
+            },
+            "save_as": "ctx.incidents",
+            "optional": false
+          },
+          "articles": {
+            "tool": "knowledge.search",
+            "input": {
+              "query": "ctx.complaint"
+            },
+            "save_as": "ctx.articles",
+            "optional": true
+          }
+        },
+        "deadline": "4s"
+      },
+      "known_incident": {
+        "edges": {
+          "next": [
+            {
+              "when": "ctx.incidents.exists(n, ctx.target.gpu_type in n.affected_gpu_types)",
+              "to": "pick_incident"
+            },
+            {
+              "when": null,
+              "to": "ask_busy"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "pick_incident": {
+        "edges": {
+          "next": "tell_incident"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.incident": "ctx.incidents.filter(n, ctx.target.gpu_type in n.affected_gpu_types)[0]"
+        }
+      },
+      "tell_incident": {
+        "edges": {
+          "next": "done_incident"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "incident"
+      },
+      "ask_busy": {
+        "edges": {
+          "yes": "was_busy",
+          "no": "was_idle"
+        },
+        "type": "CONFIRM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_busy",
+        "prompt_ttl": null
+      },
+      "was_busy": {
+        "edges": {
+          "next": "triage"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.busy": true
+        }
+      },
+      "was_idle": {
+        "edges": {
+          "next": "triage"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.busy": false
+        }
+      },
+      "triage": {
+        "edges": {
+          "next": "route_check",
+          "unknown": "investigate"
+        },
+        "type": "DECIDE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "policy": "triage",
+        "save_as": "ctx.route"
+      },
+      "route_check": {
+        "edges": {
+          "MEMORY": "memory_check",
+          "SLOWDOWN": "slowdown_check",
+          "default": "investigate"
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": "ctx.route.route"
+      },
+      "memory_check": {
+        "edges": {
+          "FIXED": "tell_summary",
+          "NEEDS_TICKET": "open_ticket",
+          "UNCLEAR": "open_review",
+          "NOT_MEMORY": "slowdown_check"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "check_memory_errors@1",
+        "input": {
+          "target": "ctx.target",
+          "health": "ctx.health"
+        },
+        "save_as": "ctx.result"
+      },
+      "slowdown_check": {
+        "edges": {
+          "FIXED": "tell_summary",
+          "NEEDS_TICKET": "open_ticket",
+          "UNCLEAR": "open_review"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "check_slowdown@1",
+        "input": {
+          "target": "ctx.target",
+          "health": "ctx.health"
+        },
+        "save_as": "ctx.result"
+      },
+      "tell_summary": {
+        "edges": {
+          "next": "done_fixed"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "summary"
+      },
+      "open_ticket": {
+        "edges": {
+          "OPENED": "done_ticket",
+          "REUSED": "done_reused",
+          "DECLINED": "done_declined",
+          "NOT_OPENED": "done_with_engineer"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "open_ticket@1",
+        "input": {
+          "account": "ctx.account",
+          "instance_id": "ctx.target.instance_id",
+          "problem": "ctx.result.problem",
+          "concern": "ctx.complaint",
+          "findings": "ctx.result.findings",
+          "answers": "ctx.result.answers"
+        },
+        "save_as": "ctx.ticket"
+      },
+      "open_review": {
+        "edges": {
+          "OPENED": "done_review",
+          "REUSED": "done_reused",
+          "DECLINED": "done_declined",
+          "NOT_OPENED": "done_with_engineer"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "open_ticket@1",
+        "input": {
+          "account": "ctx.account",
+          "instance_id": "ctx.target.instance_id",
+          "problem": "'ENGINEER_REVIEW'",
+          "concern": "ctx.complaint",
+          "findings": "ctx.result.findings",
+          "answers": "ctx.result.answers"
+        },
+        "save_as": "ctx.ticket"
+      },
+      "investigate": {
+        "edges": {
+          "next": "tell_finding",
+          "error": "tell_engineer"
+        },
+        "type": "AGENT",
+        "title": null,
+        "description": "Compares recent events with the help articles; whatever it finds goes to an engineer",
+        "timeout": "45s",
+        "guard": null,
+        "goal": "investigate",
+        "input": {
+          "instance_id": "ctx.target.instance_id",
+          "complaint": "ctx.complaint"
+        },
+        "tools": [
+          {
+            "tool": "instances.get_health",
+            "bind": {
+              "account_id": "ctx.account.account_id",
+              "instance_id": "ctx.target.instance_id"
+            }
+          },
+          {
+            "tool": "instances.list_events",
+            "bind": {
+              "account_id": "ctx.account.account_id",
+              "instance_id": "ctx.target.instance_id"
+            }
+          },
+          "knowledge.search"
+        ],
+        "max_iterations": 6,
+        "token_budget": 30000,
+        "output": {
+          "cause": {
+            "type": "string",
+            "required": true
+          },
+          "evidence": {
+            "type": "list<local.EvidenceRef>",
+            "required": true
+          }
+        },
+        "save_as": "ctx.finding"
+      },
+      "tell_finding": {
+        "edges": {
+          "next": "open_unsorted"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "finding"
+      },
+      "tell_engineer": {
+        "edges": {
+          "next": "open_unsorted"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "engineer"
+      },
+      "open_unsorted": {
+        "edges": {
+          "OPENED": "done_review",
+          "REUSED": "done_reused",
+          "DECLINED": "done_declined",
+          "NOT_OPENED": "done_with_engineer"
+        },
+        "type": "SUBGRAPH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "graph": "open_ticket@1",
+        "input": {
+          "account": "ctx.account",
+          "instance_id": "ctx.target.instance_id",
+          "problem": "'ENGINEER_REVIEW'",
+          "concern": "ctx.complaint",
+          "findings": "'status ' + ctx.health.status + ', use ' + string(ctx.health.average_utilisation_pct) + '%, hottest ' + string(ctx.health.max_temperature_c) + ' C, driver errors ' + string(ctx.health.xid_error_count) + (has(ctx.finding) ? '; likely cause: ' + ctx.finding.cause : '')",
+          "answers": "has(ctx.busy) ? (ctx.busy ? 'a job was running' : 'no job was running') : 'not asked'"
+        },
+        "save_as": "ctx.ticket"
+      },
+      "handoff_no_data": {
+        "edges": {
+          "release": "done_with_engineer",
+          "sla_breach": "done_with_engineer"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "gpu_support",
+        "reason_codes": "['TELEMETRY_UNAVAILABLE']",
+        "summary": "no_data_summary",
+        "customer_message": "no_data_customer",
+        "sla": "15m"
+      },
+      "handoff_no_instance": {
+        "edges": {
+          "release": "done_with_engineer",
+          "sla_breach": "done_with_engineer"
+        },
+        "type": "HANDOFF",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "queue": "gpu_support",
+        "reason_codes": "['INSTANCE_UNCLEAR']",
+        "summary": "no_instance_summary",
+        "customer_message": "no_instance_customer",
+        "sla": "15m"
+      },
+      "done_fixed": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "FIXED",
+        "output": {}
+      },
+      "done_incident": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "KNOWN_INCIDENT",
+        "output": {}
+      },
+      "done_ticket": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "TICKET_OPENED",
+        "output": {}
+      },
+      "done_reused": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "TICKET_REUSED",
+        "output": {}
+      },
+      "done_review": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "ENGINEER_REVIEW",
+        "output": {}
+      },
+      "done_declined": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "DECLINED",
+        "output": {}
+      },
+      "done_with_engineer": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "WITH_ENGINEER",
+        "output": {}
+      },
+      "done_no_account": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "NO_ACCOUNT",
+        "output": {}
+      },
+      "expired_close": {
+        "edges": {
+          "next": "done_expired"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "expired"
+      },
+      "done_expired": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "EXPIRED",
+        "output": {}
+      }
+    },
+    "policies": {
+      "triage": {
+        "output": {
+          "route": {
+            "type": "enum[MEMORY, SLOWDOWN, ENGINEER]",
+            "required": true
+          },
+          "basis": {
+            "type": "string",
+            "required": true
+          }
+        },
+        "rules": [
+          {
+            "id": "T1_MEMORY_ERRORS",
+            "when": "ctx.health.ecc_uncorrected_total > 0 || ctx.health.xid_error_count > 0",
+            "then": {
+              "route": "'MEMORY'",
+              "basis": "'the driver or the GPU memory reported errors'"
+            }
+          },
+          {
+            "id": "T2_TOO_HOT",
+            "when": "ctx.health.thermal_throttling || ctx.health.max_temperature_c > ctx.health.max_safe_temperature_c",
+            "then": {
+              "route": "'SLOWDOWN'",
+              "basis": "'a GPU lowers its clocks because of heat'"
+            }
+          },
+          {
+            "id": "T3_IDLE_WHILE_BUSY",
+            "when": "ctx.busy && ctx.health.average_utilisation_pct < params.busy_pct",
+            "then": {
+              "route": "'SLOWDOWN'",
+              "basis": "'the job runs but the GPUs wait'"
+            }
+          },
+          {
+            "id": "T4_NOTHING_STANDS_OUT",
+            "when": "true",
+            "then": {
+              "route": "'ENGINEER'",
+              "basis": "'telemetry looks normal'"
+            }
+          }
+        ],
+        "on_unknown": {
+          "route": "'ENGINEER'",
+          "basis": "'telemetry is incomplete'"
+        }
+      }
+    },
+    "responses": {
+      "ask_instance": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Which instance has the problem? The ID looks like gpu-nil-01."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "ask_instance_retry": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I can't find that instance in your account. You have {{ ctx.instances | length }}; copy the ID from your dashboard, please."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "incident": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "This is a known incident in {{ ctx.incident.region }}: {{ ctx.incident.title }}. It began {{ ctx.incident.started_at | datetime }}. You don't need a ticket; the team is on it."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "ask_busy": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ ctx.target.name }} is at {{ ctx.health.average_utilisation_pct }}% GPU use and {{ ctx.health.max_temperature_c }} °C. Is a job running on it right now?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "summary": {
+        "mode": "LLM_PHRASED",
+        "text": null,
+        "instructions": "In one or two short sentences, say what was found on the instance and that it is solved. Use only the evidence and add no new advice.\n",
+        "evidence": [
+          "ctx.route",
+          "ctx.result",
+          "ctx.target.name"
+        ],
+        "fallback": {
+          "en": {
+            "default": "To sum up: {{ ctx.route.basis }}, and it is solved now."
+          }
+        }
+      },
+      "finding": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The most likely cause is: {{ ctx.finding.cause }}. An engineer should confirm it."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "engineer": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The telemetry doesn't show a clear cause, so I won't guess. An engineer should look at it."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "no_data_customer": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I can't read the instance data right now. A GPU engineer will continue here."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "no_data_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Telemetry unavailable for {{ ctx.account.account_id }}. Customer said: {{ ctx.complaint }}"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "no_instance_customer": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Let me bring in an engineer who can find the right instance with you."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "no_instance_summary": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Instance unclear after {{ params.max_name_tries }} tries, account {{ ctx.account.account_id }}. Customer said: {{ ctx.complaint }}"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "expired": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I closed this check because I didn't hear back. Write again whenever you like."
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {
+      "investigate": "Find the most likely cause of the problem on this GPU instance. Read its health and its recent\nevents, then look for a help article that fits what you see. State one cause in plain words\nand cite the tool calls that support it. If nothing supports a cause, say that it is unknown.\n",
+      "read_symptom": "A customer of a GPU cloud describes a problem. Say whether it is about speed (SLOW), errors in\na job or driver (ERRORS), an instance that cannot be reached (UNREACHABLE) or something else\n(OTHER). Fill instance_id only when the text contains one. Confidence is 0 to 1.\n"
+    }
+  },
+  "layout": null
+}

@@ -1,0 +1,55 @@
+# Buttons, and typed answers given as the reading the model would make, so no scenario needs a
+# model.
+scenarios:
+  - id: F1
+    title: A good rating is saved without a further question
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {topic: "Restart an instance", account_id: "AK-1001"}
+    script:
+      - user: {button: "5"}
+      - expect: {status: COMPLETED}
+    assert: {outcome: DONE, created: {feedback: 1}, visit_count: {collect_feedback/ask_comment: 0}}
+
+  - id: F2
+    title: A low rating asks what went wrong, and the comment is saved with it
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {topic: "Restart an instance", account_id: "AK-1001"}
+    script:
+      - user: {button: "2"}
+      - expect: {status: AWAITING_INPUT, cursor: collect_feedback/ask_comment}
+      - user: {text: "It took an hour", model: {act: ANSWER, slots: {comment: "It took an hour"}}}
+      - expect: {status: COMPLETED}
+    assert: {outcome: DONE, created: {feedback: 1}, visited: [collect_feedback/save_comment]}
+
+  - id: F3
+    title: Skipped
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {topic: "Restart an instance", account_id: "AK-1001"}
+    script:
+      - user: {button: skip}
+      - expect: {status: COMPLETED}
+    assert: {outcome: DONE, created: {feedback: 0}}
+
+  - id: F4
+    title: No answer in twelve hours
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {topic: "Restart an instance", account_id: "AK-1001"}
+    script:
+      - advance: 12h
+      - expect: {status: COMPLETED, last_edge: timeout}
+    assert: {outcome: DONE, created: {feedback: 0}}
+
+  - id: F5
+    title: The rating cannot be saved; the customer is not troubled with it
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {topic: "Restart an instance", account_id: "AK-1001"}
+    script:
+      - fault: {tool: feedback.submit, kind: failed, node: save_rating}
+      - user: {button: "4"}
+      - expect: {status: COMPLETED}
+    assert: {outcome: DONE}

@@ -1,0 +1,32 @@
+# Rule fixture: v010_policy_without_on_unknown
+graph: {id: main, version: 1, kind: ROOT, title: v010_policy_without_on_unknown}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  decision: {type: local.Decision, source: COMPUTED}
+types:
+  Decision:
+    fields:
+      ok: {type: bool}
+entry: decide
+nodes:
+  decide:
+    type: DECIDE
+    policy: check
+    save_as: ctx.decision
+    edges: {next: done, unknown: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}
+policies:
+  check:
+    output:
+      ok: {type: bool}
+    rules:
+      - id: R1
+        when: "true"
+        then: {ok: true}

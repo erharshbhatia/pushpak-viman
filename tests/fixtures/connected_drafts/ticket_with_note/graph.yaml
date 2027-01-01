@@ -1,0 +1,100 @@
+# ticket_with_note@1: a write that needs consent, then a second write the customer may retry.
+# Used as a draft tested against a live API.
+graph:
+  id: ticket_with_note
+  version: 1
+  kind: SUBGRAPH
+  title: Open a ticket and add a note
+  description: Open one ticket after consent, then save a note, asking again when it is refused
+  owner: tests
+  connectors: [reserve]
+
+interface:
+  outcomes: [SAVED, NOT_SAVED, CANCELLED]
+
+params: {max_notes: 2}
+
+context:
+  account_id: {type: string, source: CUSTOMER}
+  ticket:     {type: reserve.Ticket, source: ENTERPRISE}
+  note:       {type: string, source: CUSTOMER, pii: true}
+  attempt:    {type: int, source: COMPUTED}
+  saved:      {type: reserve.FeedbackSaved, source: ENTERPRISE}
+
+entry: ask_account
+
+nodes:
+  ask_account:
+    type: COLLECT
+    prompt: ask_account
+    slot: {name: account_id, type: string, extract: pattern, pattern: "^acct-[0-9]{4}$"}
+    accept: [text]
+    max_attempts: 2
+    prompt_ttl: 10m
+    save_as: ctx.account_id
+    edges: {next: confirm_ticket, exhausted: cancelled, timeout: cancelled}
+
+  confirm_ticket:
+    type: CONFIRM
+    prompt: confirm_ticket
+    prompt_ttl: 10m
+    edges: {yes: open_ticket, no: cancelled, timeout: cancelled}
+
+  open_ticket:
+    type: ACT
+    tool: tickets.create
+    input: {account_id: ctx.account_id, category: "'NETWORK'", detail: "'Opened from a test'"}
+    idempotency_key: "'ticket:' + traversal.id"
+    requires_confirmation: true
+    save_as: ctx.ticket
+    edges: {confirmed: start_notes, failed: not_saved, unknown: not_saved}
+
+  start_notes:
+    type: SET
+    set: {ctx.attempt: "0"}
+    edges: {next: ask_note}
+
+  ask_note:
+    type: COLLECT
+    prompt: ask_note
+    slot: {name: note, type: string, extract: none, validate: "size(value) > 0"}
+    accept: [text]
+    max_attempts: 2
+    prompt_ttl: 10m
+    save_as: ctx.note
+    edges: {next: count_note, exhausted: not_saved, timeout: not_saved}
+
+  count_note:
+    type: SET
+    set: {ctx.attempt: ctx.attempt + 1}
+    edges: {next: save_note}
+
+  save_note:
+    type: ACT
+    tool: feedback.save
+    input: {account_id: ctx.account_id, contact: "'web'", topic: "'ticket'", rating: "5", comment: ctx.note}
+    idempotency_key: "'note:' + traversal.id + ':' + string(ctx.attempt)"
+    save_as: ctx.saved
+    edges: {confirmed: saved, failed: check_attempts, unknown: not_saved}
+
+  check_attempts:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.attempt >= params.max_notes", to: not_saved}
+        - {to: ask_note}
+
+  saved:     {type: COMPLETE, outcome: SAVED}
+  not_saved: {type: COMPLETE, outcome: NOT_SAVED}
+  cancelled: {type: COMPLETE, outcome: CANCELLED}
+
+responses:
+  ask_account:
+    mode: TEMPLATE
+    text: {en: {default: "What is your account ID?"}}
+  confirm_ticket:
+    mode: TEMPLATE
+    text: {en: {default: "Shall I open a ticket for {{ ctx.account_id }}?"}}
+  ask_note:
+    mode: TEMPLATE
+    text: {en: {default: "What should the team know?"}}

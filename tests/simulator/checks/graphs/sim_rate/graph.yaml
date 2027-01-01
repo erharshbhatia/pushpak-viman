@@ -1,0 +1,53 @@
+# sim_rate@1 — a scenario-check test root graph: calls sim_stars@1, buttons only, so
+# no turn needs a model.
+graph:
+  id: sim_rate
+  version: 1
+  kind: ROOT
+  title: Simulator rating test
+  description: Ask whether the customer is happy, then thank them
+  owner: simulator
+
+intents:
+  - id: SIM_RATE
+    description: Scenario-check test intent
+    examples:
+      en: ["sim rate test"]
+
+requires:
+  assurance: L0
+  channels: [CLI]
+
+entry: ask
+
+defaults:
+  prompt_ttl: 24h
+  on_prompt_expired: done_expired
+
+nodes:
+  ask:
+    type: SUBGRAPH
+    graph: sim_stars@1
+    edges: {HAPPY: thank, UNHAPPY: sorry}
+
+  thank:
+    type: RESPOND
+    message: thanks
+    edges: {next: done_happy}
+
+  sorry:
+    type: RESPOND
+    message: sorry
+    edges: {next: done_unhappy}
+
+  done_happy:   {type: COMPLETE, outcome: HAPPY}
+  done_unhappy: {type: COMPLETE, outcome: UNHAPPY}
+  done_expired: {type: COMPLETE, outcome: EXPIRED}
+
+responses:
+  thanks:
+    mode: TEMPLATE
+    text: {en: {default: "Thank you, glad to hear it."}}
+  sorry:
+    mode: TEMPLATE
+    text: {en: {default: "Sorry to hear that."}}

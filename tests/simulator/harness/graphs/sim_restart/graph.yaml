@@ -1,0 +1,94 @@
+# sim_restart@1: a small harness test graph: buttons only (no model), a restart, a signed
+# callback, and a 16-minute wait timeout. Not a product workflow.
+graph:
+  id: sim_restart
+  version: 1
+  kind: ROOT
+  title: Simulator restart test
+  description: Restart a fixed instance, wait for the callback or time out
+  owner: simulator
+  connectors: [gpucloud]
+
+intents:
+  - id: SIM_RESTART
+    description: Harness test intent
+    examples:
+      en: ["sim restart test"]
+
+requires:
+  assurance: L1
+  channels: [CLI]
+
+context:
+  operation: {type: gpucloud.InstanceOperation, source: ENTERPRISE}
+  callback:  {type: gpucloud.InstanceOperationEvent, source: ENTERPRISE}
+
+entry: ask_restart
+
+defaults:
+  prompt_ttl: 24h
+  on_prompt_expired: done_expired
+
+nodes:
+  ask_restart:
+    type: CONFIRM
+    prompt: ask_restart
+    edges: {yes: restart, no: done_declined}
+
+  restart:
+    type: ACT
+    tool: instances.restart
+    input: {account_id: "'AK-1001'", instance_id: "'gpu-nil-01'", reason: "'harness test'"}
+    idempotency_key: "'sim:' + traversal.id"
+    correlate: {source: instance_operation, key: "result.operation_id"}
+    save_as: ctx.operation
+    edges: {confirmed: tell_started, failed: done_failed, unknown: done_failed}
+
+  tell_started:
+    type: INFORM
+    message: started
+    edges: {next: await_restart}
+
+  await_restart:
+    type: WAIT_EVENT
+    source: instance_operation
+    key: ctx.operation.operation_id
+    timeout: 16m
+    save_as: ctx.callback
+    edges: {next: route_callback, timeout: tell_late}
+
+  route_callback:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.callback.status == 'SUCCEEDED'", to: tell_running}
+        - {to: done_failed}
+
+  tell_running:
+    type: RESPOND
+    message: running
+    edges: {next: done_restarted}
+
+  tell_late:
+    type: RESPOND
+    message: late
+    edges: {next: done_expired}
+
+  done_restarted: {type: COMPLETE, outcome: RESTARTED}
+  done_declined:  {type: COMPLETE, outcome: NOT_RESTARTED}
+  done_failed:    {type: COMPLETE, outcome: FAILED}
+  done_expired:   {type: COMPLETE, outcome: EXPIRED}
+
+responses:
+  ask_restart:
+    mode: TEMPLATE
+    text: {en: {default: "Restart the test instance now?"}}
+  started:
+    mode: TEMPLATE
+    text: {en: {default: "Restart {{ ctx.operation.operation_id }} started."}}
+  running:
+    mode: TEMPLATE
+    text: {en: {default: "The test instance is running again."}}
+  late:
+    mode: TEMPLATE
+    text: {en: {default: "The test restart is taking too long."}}

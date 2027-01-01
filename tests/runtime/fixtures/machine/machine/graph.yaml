@@ -1,0 +1,49 @@
+# The state-machine test's graph: a question, an event wait with hint and turn detours and a
+# timeout, a COLLECT with retries, and a timer wait with a turn detour.
+graph: {id: machine, version: 1, kind: ROOT, title: State machine}
+intents:
+  - {id: machine, description: State machine, examples: {en: ["go"]}}
+context:
+  event: {type: "map<string, string>", source: ENTERPRISE}
+  number: {type: string, source: CUSTOMER}
+entry: ask_go
+defaults: {prompt_ttl: 2h, on_prompt_expired: expired}
+nodes:
+  ask_go:
+    type: CONFIRM
+    prompt: ask_go
+    edges: {"yes": await_event, "no": gave_up}
+  await_event:
+    type: WAIT_EVENT
+    source: callback
+    key: "'ref'"
+    timeout: 1h
+    hints: [nudge]
+    save_as: ctx.event
+    edges: {next: ask_number, timeout: timed_out, hint.nudge: saw_hint, turn: tell_status}
+  tell_status: {type: RESPOND, message: status, edges: {next: await_event}}
+  saw_hint: {type: INFORM, message: hint_seen, edges: {next: await_event}}
+  ask_number:
+    type: COLLECT
+    prompt: ask_number
+    slot: {name: number, type: string, extract: pattern, pattern: "\\d+"}
+    max_attempts: 3
+    save_as: ctx.number
+    edges: {next: nap, exhausted: gave_up}
+  nap:
+    type: WAIT_TIMER
+    duration: 30m
+    edges: {next: done, turn: tell_nap}
+  tell_nap: {type: RESPOND, message: napping, edges: {next: nap}}
+  done: {type: COMPLETE, outcome: DONE}
+  timed_out: {type: COMPLETE, outcome: TIMED_OUT}
+  gave_up: {type: COMPLETE, outcome: GAVE_UP}
+  expired: {type: RESPOND, message: expired, edges: {next: closed}}
+  closed: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask_go: {mode: TEMPLATE, text: {en: {default: "Go?"}}}
+  status: {mode: TEMPLATE, text: {en: {default: "Still waiting."}}}
+  hint_seen: {mode: TEMPLATE, text: {en: {default: "Hint seen."}}}
+  ask_number: {mode: TEMPLATE, text: {en: {default: "A number?"}}}
+  napping: {mode: TEMPLATE, text: {en: {default: "Napping."}}}
+  expired: {mode: TEMPLATE, text: {en: {default: "Expired."}}}

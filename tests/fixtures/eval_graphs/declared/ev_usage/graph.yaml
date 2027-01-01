@@ -1,0 +1,81 @@
+# Eval fixture: accepts the account and skips its question when a fresh
+# carried value is known (`when_known: skip`).
+graph:
+  id: ev_usage
+  version: 1
+  kind: ROOT
+  title: Usage history
+  connectors: [evalfx]
+
+intents:
+  - id: EV_USAGE
+    description: The customer wants the usage history of an account
+    examples: {en: ["show my usage"]}
+    buttons: [menu.ev_usage]
+
+requires:
+  channels: [CLI]
+
+accepts:
+  account_ref: {}
+
+offers:
+  account_ref: {value: ctx.account_ref}
+
+context:
+  account_ref: {type: string, source: CUSTOMER}
+  range:       {type: "enum[M3, M6, M12]", source: CUSTOMER}
+  record:      {type: evalfx.RecordView, source: ENTERPRISE}
+
+entry: ask_account
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done
+
+nodes:
+  ask_account:
+    type: COLLECT
+    prompt: ask_account
+    slot: {name: account_ref, type: string, extract: auto, pattern: "\\d{8}"}
+    max_attempts: 3
+    save_as: ctx.account_ref
+    when_known: {mode: skip}
+    edges: {next: pick_range, exhausted: done}
+
+  pick_range:
+    type: CHOOSE
+    prompt: pick_range
+    choices: [M3, M6, M12]
+    choice_labels: range_label
+    save_as: ctx.range
+    edges: {next: read}
+
+  read:
+    type: FETCH
+    calls:
+      record: {tool: evalfx.lookup_record, input: {key: ctx.account_ref}, save_as: ctx.record}
+    edges: {next: show, error: done}
+
+  show:
+    type: INFORM
+    message: show
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: SHOWN
+
+responses:
+  ask_account:
+    mode: TEMPLATE
+    text: {en: {default: "What is your 8-digit account number?"}}
+  pick_range:
+    mode: TEMPLATE
+    text: {en: {default: "For how many months?"}}
+  range_label:
+    mode: TEMPLATE
+    text: {en: {default: "{% if item == 'M3' %}3 months{% elif item == 'M6' %}6 months{% else %}12 months{% endif %}"}}
+  show:
+    mode: TEMPLATE
+    text: {en: {default: "Here is the usage of account {{ ctx.account_ref }}."}}

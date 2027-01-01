@@ -1,0 +1,15 @@
+# Two-lanes test graph: answers and ends, asking nothing.
+graph: {id: toy_rates, version: 1, kind: ROOT, title: Toy rates}
+intents:
+  - id: TOY_RATES
+    description: Customer wants to know the current rates
+    examples: {en: ["what are your rates"]}
+    buttons: [menu.toy_rates]
+requires: {channels: [CLI]}
+defaults: {prompt_ttl: 1h, on_prompt_expired: done}
+entry: tell
+nodes:
+  tell: {type: RESPOND, message: rates, edges: {next: done}}
+  done: {type: COMPLETE, outcome: TOLD}
+responses:
+  rates: {mode: TEMPLATE, text: {en: {default: "The rate is 5 per GPU hour."}}}

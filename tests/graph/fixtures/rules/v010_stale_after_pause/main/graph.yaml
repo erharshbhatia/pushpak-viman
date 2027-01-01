@@ -1,0 +1,30 @@
+# Rule fixture: v010_stale_after_pause
+graph: {id: main, version: 1, kind: ROOT, title: v010_stale_after_pause}
+intents:
+  - id: SAY_HELLO
+    description: Customer says hello
+    examples: {en: ["hello"]}
+defaults: {prompt_ttl: 24h, on_prompt_expired: expired}
+context:
+  lock: {type: engine.Counter, source: COMPUTED, freshness: NEAR}
+entry: read
+nodes:
+  read:
+    type: FETCH
+    calls:
+      lock: {tool: engine.counter.get, input: {namespace: "'n'", subject: "'s'"}, save_as: ctx.lock}
+    edges: {next: ask, error: done}
+  ask:
+    type: CONFIRM
+    prompt: ask
+    edges: {yes: route, no: done}
+  route:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.lock.count >= 3", to: done}
+        - {to: done}
+  done: {type: COMPLETE, outcome: DONE}
+  expired: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Hello?"}}}

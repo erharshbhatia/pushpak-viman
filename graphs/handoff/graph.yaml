@@ -1,0 +1,56 @@
+# handoff@1: the customer asked for a person. It hands over at once, with what the customer was
+# doing. A workflow that hands over for its own reason uses its own HANDOFF node and team.
+graph:
+  id: handoff
+  version: 1
+  kind: SUBGRAPH
+  title: Talk to a person
+  description: Hand the conversation to the customer support team
+  owner: customer-support
+  connectors: []
+
+interface:
+  inputs:
+    topic: {type: string, required: false}   # what the customer was doing, for the team
+  outcomes: [HANDED_OFF]
+
+params:
+  reply_within: 15m
+
+context: {}
+
+entry: hand_over
+
+nodes:
+  hand_over:
+    type: HANDOFF
+    queue: customer_support
+    reason_codes: "['CUSTOMER_REQUEST']"
+    summary: summary
+    customer_message: connecting
+    sla: params.reply_within
+    edges: {release: handed_off, sla_breach: tell_delay}
+
+  tell_delay:
+    type: INFORM
+    message: delay
+    edges: {next: handed_off}
+
+  handed_off: {type: COMPLETE, outcome: HANDED_OFF}
+
+responses:
+  summary:
+    mode: TEMPLATE
+    text: {en: {default: "The customer asked for a person{% if input.topic is defined %} during: {{ input.topic }}{% endif %}."}}
+  connecting:
+    mode: TEMPLATE
+    text:
+      en: {default: "I've passed this to our support team. Someone will reply to you here."}
+      hi: {default: "यह बात हमारी सपोर्ट टीम तक पहुँचा दी गई है। टीम का कोई सदस्य यहीं जवाब देगा।"}
+      bn: {default: "বিষয়টা আমাদের সাপোর্ট টিমকে জানানো হয়েছে। টিমের কেউ এখানেই উত্তর দেবেন।"}
+  delay:
+    mode: TEMPLATE
+    text:
+      en: {default: "Sorry, this is taking longer than it should. Your request is still with our team."}
+      hi: {default: "माफ़ कीजिए, इसमें ज़्यादा समय लग रहा है। आपका अनुरोध अब भी हमारी टीम के पास है।"}
+      bn: {default: "দুঃখিত, একটু বেশি সময় লাগছে। আপনার অনুরোধ এখনও আমাদের টিমের কাছে আছে।"}

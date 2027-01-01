@@ -1,0 +1,39 @@
+# Eval fixture: answers at once and ends, like ev_hours: two of them in one message
+# finish in one turn under one reply.
+graph:
+  id: ev_rates
+  version: 1
+  kind: ROOT
+  title: Price list
+
+intents:
+  - id: EV_RATES
+    description: The customer asks for the current prices or rates of the service
+    examples: {en: ["what are your rates", "send me the price list"]}
+    buttons: [menu.ev_rates]
+
+requires:
+  channels: [CLI]
+
+context: {}
+
+entry: tell
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: done
+
+nodes:
+  tell:
+    type: INFORM
+    message: rates
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: TOLD
+
+responses:
+  rates:
+    mode: TEMPLATE
+    text: {en: {default: "The standard rate is 5 per GPU hour, and there is no fixed monthly charge."}}

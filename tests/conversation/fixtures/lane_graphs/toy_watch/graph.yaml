@@ -1,0 +1,35 @@
+# Two-lanes test graph: waits for an event first; when woken it
+# says a result and asks a question (held while it runs in the background).
+graph: {id: toy_watch, version: 1, kind: ROOT, title: Toy watch}
+intents:
+  - id: TOY_WATCH
+    description: Customer wants to be told when a check finishes
+    examples: {en: ["tell me when the check is done"]}
+    buttons: [menu.toy_watch]
+requires: {channels: [CLI]}
+context:
+  check: {type: local.Check, source: ENTERPRISE}
+types:
+  Check:
+    fields:
+      status: {type: string}
+entry: await_check
+defaults: {prompt_ttl: 1h, on_prompt_expired: done}
+nodes:
+  await_check:
+    type: WAIT_EVENT
+    description: the check result
+    source: toy_watch
+    key: "'watch-ref'"
+    timeout: 1h
+    save_as: ctx.check
+    edges: {next: result, timeout: done}
+  result: {type: RESPOND, message: result, edges: {next: useful}}
+  useful:
+    type: CONFIRM
+    prompt: useful
+    edges: {"yes": done, "no": done}
+  done: {type: COMPLETE, outcome: WATCHED}
+responses:
+  result: {mode: TEMPLATE, text: {en: {default: "Your check is done."}}}
+  useful: {mode: TEMPLATE, text: {en: {default: "Was that useful?"}}}

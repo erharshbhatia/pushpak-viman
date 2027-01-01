@@ -1,0 +1,44 @@
+# Jump-back test graph: a menu whose every option leads to the same identifier
+# question, so changing the menu's answer lands on that question again. Test-only names.
+graph: {id: toy_where, version: 1, kind: ROOT, title: Toy where}
+intents:
+  - id: TOY_WHERE
+    description: Customer wants to know how to add credits
+    examples: {en: ["where can i top up"]}
+    buttons: [menu.toy_where]
+requires: {channels: [CLI]}
+context:
+  how: {type: string, source: CUSTOMER}
+  account: {type: string, source: CUSTOMER}
+entry: ask_how
+defaults: {prompt_ttl: 1h, on_prompt_expired: done}
+nodes:
+  ask_how:
+    type: CHOOSE
+    prompt: ask_how
+    choices: [CONSOLE, CALL]
+    choice_labels: how_label
+    save_as: ctx.how
+    edges: {choice.CONSOLE: ask_account, choice.CALL: ask_account}
+  ask_account:
+    type: COLLECT
+    prompt: ask_account
+    retry_prompts: {2: ask_account_again, 3: ask_account_again}
+    slot: {name: account, type: string, extract: pattern, pattern: "^[0-9]{8}$"}
+    accept: [text]
+    max_attempts: 3
+    save_as: ctx.account
+    edges: {next: tell, exhausted: done}
+  tell:
+    type: RESPOND
+    message: tell
+    edges: {next: done}
+  done: {type: COMPLETE, outcome: SHOWN}
+responses:
+  ask_how: {mode: TEMPLATE, text: {en: {default: "Top up in the console, or on a call?"}}}
+  how_label:
+    mode: TEMPLATE
+    text: {en: {default: "{% if item == 'CONSOLE' %}Top up in the console{% else %}Top up on a call{% endif %}"}}
+  ask_account: {mode: TEMPLATE, text: {en: {default: "Type your account number."}}}
+  ask_account_again: {mode: TEMPLATE, text: {en: {default: "That doesn't look right. Type the 8-digit account number."}}}
+  tell: {mode: TEMPLATE, text: {en: {default: "Thanks."}}}

@@ -1,0 +1,21 @@
+# Hand-off teams of the fixture catalogs (same format as config/teams.yaml).
+site_safety:
+  title: Site safety team
+  reasons:
+    - The customer reports danger in a data hall
+
+gpu_support:
+  title: GPU support
+  reasons:
+    - The telemetry could not be read
+    - The customer cannot name the instance
+
+compute_operations:
+  title: Compute operations
+  reasons:
+    - A restart could not be confirmed
+
+support_desk:
+  title: Support desk
+  reasons:
+    - The customer asked for a person

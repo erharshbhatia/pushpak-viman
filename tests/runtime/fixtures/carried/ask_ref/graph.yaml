@@ -1,0 +1,21 @@
+graph: {id: ask_ref, version: 1, kind: SUBGRAPH, title: Ask for the reference}
+interface:
+  inputs: {ref: {type: string, required: false}}
+  outputs: {ref: {type: string}}
+  outcomes: [DONE]
+context:
+  ref: {type: string, source: CUSTOMER}
+entry: ask
+nodes:
+  ask:
+    type: COLLECT
+    prompt: ask
+    slot: {name: ref, type: string}
+    max_attempts: 2
+    save_as: ctx.ref
+    when_known: {mode: skip, from: input.ref}
+    edges: {next: done, exhausted: gave_up}
+  done: {type: COMPLETE, outcome: DONE, output: {ref: ctx.ref}}
+  gave_up: {type: FAIL, reason: "'no reference'"}
+responses:
+  ask: {mode: TEMPLATE, text: {en: {default: "Which reference?"}}}

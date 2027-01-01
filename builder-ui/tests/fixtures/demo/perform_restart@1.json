@@ -1,0 +1,433 @@
+{
+  "graph_id": "perform_restart",
+  "version": 1,
+  "kind": "SUBGRAPH",
+  "spec": {
+    "graph": {
+      "id": "perform_restart",
+      "version": 1,
+      "kind": "SUBGRAPH",
+      "title": "Restart after confirmation",
+      "description": "Ask for consent, restart the instance once, and follow it to its end",
+      "owner": "platform-support",
+      "connectors": [
+        "gpucloud"
+      ]
+    },
+    "intents": null,
+    "interface": {
+      "inputs": {
+        "account_id": {
+          "type": "string",
+          "required": true
+        },
+        "instance_id": {
+          "type": "string",
+          "required": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "reason": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "outputs": {},
+      "outcomes": [
+        "RESTARTED",
+        "DECLINED",
+        "FAILED",
+        "UNCONFIRMED"
+      ]
+    },
+    "requires": null,
+    "params": {
+      "restart_wait": "10m"
+    },
+    "types": {},
+    "context": {
+      "operation": {
+        "type": "gpucloud.InstanceOperation",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "update": {
+        "type": "gpucloud.InstanceOperationEvent",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "latest": {
+        "type": "gpucloud.InstanceOperation",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      }
+    },
+    "entry": "confirm_restart",
+    "defaults": null,
+    "nodes": {
+      "confirm_restart": {
+        "edges": {
+          "yes": "restart",
+          "no": "tell_declined"
+        },
+        "type": "CONFIRM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "confirm_restart",
+        "prompt_ttl": null
+      },
+      "restart": {
+        "edges": {
+          "confirmed": "tell_started",
+          "failed": "tell_refused",
+          "unknown": "tell_unconfirmed"
+        },
+        "type": "ACT",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "tool": "instances.restart",
+        "input": {
+          "account_id": "input.account_id",
+          "instance_id": "input.instance_id",
+          "reason": "input.reason"
+        },
+        "idempotency_key": "input.account_id + ':' + input.instance_id + ':' + traversal.id + ':restart'",
+        "requires_confirmation": true,
+        "correlate": null,
+        "save_as": "ctx.operation"
+      },
+      "tell_started": {
+        "edges": {
+          "next": "await_restart"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "started"
+      },
+      "await_restart": {
+        "edges": {
+          "next": "route_update",
+          "timeout": "check_operation",
+          "turn": "tell_waiting"
+        },
+        "type": "WAIT_EVENT",
+        "title": null,
+        "description": null,
+        "timeout": "params.restart_wait",
+        "guard": null,
+        "source": "instance_operation",
+        "key": "ctx.operation.operation_id",
+        "hints": [],
+        "save_as": "ctx.update"
+      },
+      "tell_waiting": {
+        "edges": {
+          "next": "await_restart"
+        },
+        "type": "RESPOND",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "waiting"
+      },
+      "route_update": {
+        "edges": {
+          "SUCCEEDED": "tell_finished",
+          "FAILED": "tell_failed",
+          "default": "check_operation"
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": "ctx.update.status"
+      },
+      "check_operation": {
+        "edges": {
+          "next": "route_latest",
+          "error": "tell_unconfirmed"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "latest": {
+            "tool": "instances.get_operation",
+            "input": {
+              "account_id": "input.account_id",
+              "operation_id": "ctx.operation.operation_id"
+            },
+            "save_as": "ctx.latest",
+            "optional": false
+          }
+        },
+        "deadline": "5s"
+      },
+      "route_latest": {
+        "edges": {
+          "SUCCEEDED": "tell_finished",
+          "FAILED": "tell_failed",
+          "default": "tell_unconfirmed"
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": "ctx.latest.status"
+      },
+      "tell_finished": {
+        "edges": {
+          "next": "restarted"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "finished"
+      },
+      "tell_failed": {
+        "edges": {
+          "next": "failed"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "failed"
+      },
+      "tell_refused": {
+        "edges": {
+          "next": "failed"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "refused"
+      },
+      "tell_unconfirmed": {
+        "edges": {
+          "next": "unconfirmed"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "unconfirmed"
+      },
+      "tell_declined": {
+        "edges": {
+          "next": "declined"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "declined"
+      },
+      "restarted": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "RESTARTED",
+        "output": {}
+      },
+      "failed": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "FAILED",
+        "output": {}
+      },
+      "unconfirmed": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "UNCONFIRMED",
+        "output": {}
+      },
+      "declined": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "DECLINED",
+        "output": {}
+      }
+    },
+    "policies": {},
+    "responses": {
+      "confirm_restart": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Restarting {{ input.name }} stops every job running on it, and files in local scratch space are lost. Attached volumes are kept. Shall I restart it now?"
+          },
+          "hi": {
+            "default": "{{ input.name }} को रीस्टार्ट करने पर उस पर चल रहे सभी जॉब रुक जाएँगे और लोकल स्क्रैच की फ़ाइलें मिट जाएँगी। जुड़े हुए वॉल्यूम सुरक्षित रहेंगे। क्या अभी रीस्टार्ट करें?"
+          },
+          "bn": {
+            "default": "{{ input.name }} রিস্টার্ট করলে তাতে চলা সব জব থেমে যাবে আর লোকাল স্ক্র্যাচের ফাইল মুছে যাবে। যুক্ত ভলিউমগুলো ঠিক থাকবে। এখনই রিস্টার্ট করব?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "started": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The restart of {{ input.name }} has started (reference {{ ctx.operation.operation_id }}). It usually takes a few minutes, and I'll write here when it ends."
+          },
+          "hi": {
+            "default": "{{ input.name }} का रीस्टार्ट शुरू हो गया है (संदर्भ {{ ctx.operation.operation_id }})। इसमें आम तौर पर कुछ मिनट लगते हैं। पूरा होने पर यहीं बताएँगे।"
+          },
+          "bn": {
+            "default": "{{ input.name }}-এর রিস্টার্ট শুরু হয়েছে (রেফারেন্স {{ ctx.operation.operation_id }})। সাধারণত কয়েক মিনিট লাগে। শেষ হলে এখানেই জানাব।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "waiting": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ input.name }} is still restarting. I'll write here as soon as it ends."
+          },
+          "hi": {
+            "default": "{{ input.name }} अभी रीस्टार्ट हो रहा है। पूरा होते ही यहीं बताएँगे।"
+          },
+          "bn": {
+            "default": "{{ input.name }} এখনও রিস্টার্ট হচ্ছে। শেষ হলেই এখানে জানাব।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "finished": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ input.name }} has restarted. You can start your jobs again."
+          },
+          "hi": {
+            "default": "{{ input.name }} रीस्टार्ट हो गया है। अब आप अपने जॉब फिर से शुरू कर सकते हैं।"
+          },
+          "bn": {
+            "default": "{{ input.name }} রিস্টার্ট হয়ে গেছে। এখন আবার জব চালু করতে পারেন।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "failed": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "The restart of {{ input.name }} did not succeed."
+          },
+          "hi": {
+            "default": "{{ input.name }} का रीस्टार्ट सफल नहीं हुआ।"
+          },
+          "bn": {
+            "default": "{{ input.name }}-এর রিস্টার্ট সফল হয়নি।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "refused": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I couldn't start the restart of {{ input.name }}."
+          },
+          "hi": {
+            "default": "{{ input.name }} का रीस्टार्ट शुरू नहीं हो सका।"
+          },
+          "bn": {
+            "default": "{{ input.name }}-এর রিস্টার্ট শুরু করা গেল না।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "unconfirmed": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I can't confirm yet whether {{ input.name }} has restarted, so please don't start another restart."
+          },
+          "hi": {
+            "default": "अभी पक्का नहीं है कि {{ input.name }} रीस्टार्ट हुआ या नहीं, इसलिए कृपया दोबारा रीस्टार्ट न करें।"
+          },
+          "bn": {
+            "default": "{{ input.name }} রিস্টার্ট হয়েছে কি না এখনও নিশ্চিত নয়, তাই দয়া করে আবার রিস্টার্ট করবেন না।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "declined": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Okay, I won't restart {{ input.name }}."
+          },
+          "hi": {
+            "default": "ठीक है, {{ input.name }} को रीस्टार्ट नहीं करेंगे।"
+          },
+          "bn": {
+            "default": "ঠিক আছে, {{ input.name }} রিস্টার্ট করা হবে না।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {}
+  },
+  "layout": null
+}

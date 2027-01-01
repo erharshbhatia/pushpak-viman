@@ -1,0 +1,85 @@
+# Eval fixture: a free-text reference, then a read.
+graph:
+  id: ev_status
+  version: 1
+  kind: ROOT
+  title: Request status
+  connectors: [evalfx]
+
+intents:
+  - id: EV_STATUS
+    description: The customer wants the status of a request they raised earlier
+    examples: {en: ["what is the status of my request"]}
+    buttons: [menu.ev_status]
+
+requires:
+  channels: [CLI]
+
+context:
+  ref:    {type: string, source: CUSTOMER}
+  status: {type: evalfx.RequestState, source: ENTERPRISE}
+
+entry: ask_ref
+
+defaults:
+  prompt_ttl: 1h
+  on_prompt_expired: expired
+
+nodes:
+  ask_ref:
+    type: COLLECT
+    prompt: ask_ref
+    slot:
+      name: ref
+      type: string
+      extract: auto
+      pattern: "\\d{6}"
+    max_attempts: 3
+    save_as: ctx.ref
+    edges: {next: lookup, exhausted: gave_up}
+
+  lookup:
+    type: FETCH
+    calls:
+      status: {tool: evalfx.lookup_request, input: {ref: ctx.ref}, save_as: ctx.status}
+    edges:
+      next: tell
+      business_error.NOT_FOUND: ask_ref
+      error: gave_up
+
+  tell:
+    type: INFORM
+    message: tell
+    edges: {next: done}
+
+  done:
+    type: COMPLETE
+    outcome: TOLD
+
+  gave_up:
+    type: INFORM
+    message: gave_up
+    edges: {next: closed}
+
+  closed:
+    type: COMPLETE
+    outcome: NOT_FOUND
+
+  expired:
+    type: INFORM
+    message: expired
+    edges: {next: closed}
+
+responses:
+  ask_ref:
+    mode: TEMPLATE
+    text: {en: {default: "What is your 6-digit request number?"}}
+  tell:
+    mode: TEMPLATE
+    text: {en: {default: "Request {{ ctx.ref }} is in progress."}}
+  gave_up:
+    mode: TEMPLATE
+    text: {en: {default: "I could not find that request."}}
+  expired:
+    mode: TEMPLATE
+    text: {en: {default: "I closed this because there was no reply."}}

@@ -1,0 +1,366 @@
+# diagnose_gpu_issue@1: find out why a GPU instance misbehaves, then act with the customer's
+# consent.
+#
+#   identify → pick → symptom → read state ─┬─ known incident ─────────────► tell and finish
+#                                           └─ investigate (AGENT) ─┬─ finding ─► tell ─┐
+#                                                  error or unsure ─┴─ rules ───► tell ─┴► offer
+#
+# The agent only reads. It proposes a cause and one next step; the customer chooses what is
+# done, and every write is a node of its own. When the agent fails, or is not sure enough, the
+# `known_faults` table decides from the same readings, so the workflow works without a model.
+graph:
+  id: diagnose_gpu_issue
+  version: 1
+  kind: ROOT
+  title: Diagnose a GPU problem
+  description: Investigate a slow, failing or unreachable GPU instance and offer the next step
+  owner: platform-support
+  connectors: [gpucloud]
+
+intents:
+  - id: DIAGNOSE_GPU_ISSUE
+    description: Customer reports that a GPU instance is slow, hot, unreachable or failing jobs, or shows an error, and wants to know why
+    examples:
+      en:
+        - "My training is suddenly very slow"
+        - "GPU not detected on my instance"
+        - "I'm getting Xid 79 in the logs"
+        - "nvidia-smi hangs"
+        - "My instance is not reachable over SSH"
+        - "The GPU temperature is over 90 degrees"
+        - "CUDA error: uncorrectable ECC error"
+        - "My jobs keep crashing"
+        - "GPU utilisation dropped to zero"
+        - "Something is wrong with my GPU server"
+        - "Why is inference so slow today?"
+        - "Can you check the health of my instance?"
+      hi:
+        - "मेरी ट्रेनिंग बहुत धीमी हो गई है"
+        - "GPU काम नहीं कर रहा"
+        - "इंस्टेंस से कनेक्ट नहीं हो पा रहा"
+        - "training bahut slow chal rahi hai"
+        - "GPU detect nahi ho raha"
+        - "server se connect nahi ho raha"
+        - "job baar baar crash ho raha hai"
+      bn:
+        - "আমার ট্রেনিং খুব আস্তে চলছে"
+        - "GPU কাজ করছে না"
+        - "ইনস্ট্যান্সে কানেক্ট করা যাচ্ছে না"
+        - "training khub slow cholche"
+        - "GPU dhora porche na"
+        - "server e connect hocche na"
+        - "job bar bar crash korche"
+    buttons: [menu.diagnose_gpu_issue]
+    menu_label: {en: Check a GPU problem, hi: GPU समस्या जाँचें, bn: GPU সমস্যা দেখুন}
+    about: the problem with your GPU instance
+
+requires:
+  channels: [WEB, WHATSAPP, CLI]
+
+params:
+  sure_enough: 0.6   # below this the finding is not used
+
+types:
+  EvidenceRef:
+    fields:
+      tool_call_id: {type: string}
+      shows:        {type: string}
+  Finding:
+    fields:
+      cause:          {type: "enum[HARDWARE_FAULT, OVERHEATING, SOFTWARE_ERROR, NO_FAULT_FOUND]"}
+      recommendation: {type: "enum[RESTART, OPEN_TICKET, TALK_TO_ENGINEER]"}
+      confidence:     {type: decimal}
+      explanation:    {type: string}
+      evidence:       {type: "list<local.EvidenceRef>"}
+  Verdict:
+    fields:
+      cause:  {type: "enum[HARDWARE_FAULT, OVERHEATING, SOFTWARE_ERROR, NO_FAULT_FOUND]"}
+      action: {type: "enum[RESTART, OPEN_TICKET, TALK_TO_ENGINEER]"}
+
+context:
+  named_account:  {type: string,                         source: CUSTOMER, pii: true}
+  instance_id: {type: string,                         source: CUSTOMER}
+  problem:     {type: string,                         source: CUSTOMER}
+  account:     {type: gpucloud.Account,               source: ENTERPRISE}
+  instance:    {type: gpucloud.Instance,              source: CUSTOMER}
+  symptom:     {type: "enum[SLOW, ERRORS, UNREACHABLE, OTHER]", source: CUSTOMER}
+  health:      {type: gpucloud.InstanceHealth,        source: ENTERPRISE}
+  incidents:   {type: list<gpucloud.Incident>,        source: ENTERPRISE}
+  incident:    {type: gpucloud.Incident,              source: ENTERPRISE}
+  finding:     {type: local.Finding,                  source: MODEL}
+  verdict:     {type: local.Verdict,                  source: COMPUTED}
+  cause:       {type: "enum[HARDWARE_FAULT, OVERHEATING, SOFTWARE_ERROR, NO_FAULT_FOUND]", source: COMPUTED}
+  action:      {type: "enum[RESTART, OPEN_TICKET, TALK_TO_ENGINEER]", source: COMPUTED}
+  note:        {type: string,                         source: COMPUTED}   # for the team, never shown
+  chosen:      {type: "enum[RESTART, OPEN_TICKET, TALK_TO_ENGINEER, NOTHING]", source: CUSTOMER}
+  ticket:      {type: gpucloud.Ticket,                source: ENTERPRISE}
+
+accepts:
+  named_account: {}
+  instance_id: {}
+offers:
+  instance_id: {value: ctx.instance_id}
+
+entry: keep_problem
+
+defaults:
+  prompt_ttl: 24h
+  on_prompt_expired: tell_expired
+  on_human_request: talk_to_person
+
+nodes:
+  # ---- who, which instance, what is wrong ----
+  keep_problem:
+    type: SET
+    set: {ctx.problem: "has(turn.text) && size(turn.text) > 0 ? turn.text : 'not described'"}
+    edges: {next: identify}
+
+  identify:
+    type: SUBGRAPH
+    graph: identify_account@1
+    input: {named_account: ctx.named_account}
+    save_as: ctx
+    edges: {IDENTIFIED: pick, NOT_IDENTIFIED: talk_to_person}
+
+  pick:
+    type: SUBGRAPH
+    graph: pick_instance@1
+    input: {account_id: ctx.account.account_id, wanted: ctx.instance_id}
+    save_as: ctx
+    edges: {PICKED: keep_instance, NO_INSTANCE: nothing_to_check, UNAVAILABLE: talk_to_person}
+
+  keep_instance:
+    type: SET
+    set: {ctx.instance_id: ctx.instance.instance_id}
+    edges: {next: ask_symptom}
+
+  ask_symptom:
+    type: CHOOSE
+    prompt: ask_symptom
+    choices: [SLOW, ERRORS, UNREACHABLE, OTHER]
+    choice_labels: symptom_label
+    save_as: ctx.symptom
+    edges: {next: read_state}
+
+  # ---- the readings every later step uses ----
+  read_state:
+    type: FETCH
+    calls:
+      health:    {tool: instances.get_health,   input: {account_id: ctx.account.account_id, instance_id: ctx.instance.instance_id}, save_as: ctx.health}
+      incidents: {tool: incidents.list_active,  input: {region: ctx.instance.region}, save_as: ctx.incidents, optional: true}
+    deadline: 6s
+    edges: {next: route_by_state, error: hand_to_support}
+
+  # An incident explains an instance that cannot be reached; no investigation is needed.
+  route_by_state:
+    type: BRANCH
+    edges:
+      next:
+        - {when: "ctx.health.status == 'RESTARTING'", to: tell_restarting}
+        - {when: "ctx.health.status == 'UNREACHABLE' && has(ctx.incidents) && ctx.incidents.exists(i, i.affected_gpu_types.exists(t, t == ctx.instance.gpu_type))", to: keep_incident}
+        - {to: investigate}
+
+  keep_incident:
+    type: SET
+    set: {ctx.incident: "has(ctx.incidents) ? first(ctx.incidents.filter(i, i.affected_gpu_types.exists(t, t == ctx.instance.gpu_type))) : UNKNOWN"}
+    edges: {next: tell_incident}
+
+  # ---- find the cause ----
+  investigate:
+    type: AGENT
+    goal: find_cause
+    input:
+      instance_id: ctx.instance.instance_id
+      gpu_type: ctx.instance.gpu_type
+      region: ctx.instance.region
+      symptom: ctx.symptom
+      customer_message: ctx.problem
+    # The account and the instance are fixed here: the model cannot read anyone else's.
+    tools:
+      - {tool: instances.get_health,  bind: {account_id: ctx.account.account_id, instance_id: ctx.instance.instance_id}}
+      - {tool: instances.list_events, bind: {account_id: ctx.account.account_id, instance_id: ctx.instance.instance_id}}
+      - {tool: instances.list,        bind: {account_id: ctx.account.account_id}}
+      - incidents.list_active
+      - knowledge.search
+    max_iterations: 6
+    token_budget: 60000
+    timeout: 45s
+    output:
+      cause:          {type: "enum[HARDWARE_FAULT, OVERHEATING, SOFTWARE_ERROR, NO_FAULT_FOUND]"}
+      recommendation: {type: "enum[RESTART, OPEN_TICKET, TALK_TO_ENGINEER]"}
+      confidence:     {type: decimal}
+      explanation:    {type: string}
+      evidence:       {type: "list<local.EvidenceRef>"}
+    save_as: ctx.finding
+    edges:
+      next:
+        - {when: "result.confidence >= params.sure_enough", to: adopt_finding}
+        - {to: apply_rules}
+      error: apply_rules
+
+  adopt_finding:
+    type: SET
+    set:
+      ctx.cause: ctx.finding.cause
+      ctx.action: ctx.finding.recommendation
+      ctx.note: "'Found by the investigation: ' + ctx.finding.explanation"
+    edges: {next: tell_finding}
+
+  apply_rules:
+    type: DECIDE
+    policy: known_faults
+    save_as: ctx.verdict
+    edges: {next: adopt_verdict, unknown: hand_to_support}
+
+  adopt_verdict:
+    type: SET
+    set:
+      ctx.cause: ctx.verdict.cause
+      ctx.action: ctx.verdict.action
+      ctx.note: "'Found by the fault table: ' + ctx.verdict.cause"
+    edges: {next: tell_verdict}
+
+  tell_finding: {type: INFORM, message: finding, edges: {next: offer_action}}
+  tell_verdict: {type: INFORM, message: verdict, edges: {next: offer_action}}
+
+  # ---- the customer decides what is done ----
+  offer_action:
+    type: CHOOSE
+    prompt: offer_action
+    choices: [RESTART, OPEN_TICKET, TALK_TO_ENGINEER, NOTHING]
+    choice_labels: action_label
+    first: ctx.action
+    save_as: ctx.chosen
+    edges:
+      choice.RESTART: restart
+      choice.OPEN_TICKET: open_ticket
+      choice.TALK_TO_ENGINEER: hand_to_engineers
+      choice.NOTHING: diagnosed
+
+  restart:
+    type: SUBGRAPH
+    graph: perform_restart@1
+    input:
+      account_id: ctx.account.account_id
+      instance_id: ctx.instance.instance_id
+      name: ctx.instance.name
+      reason: "'After a diagnosis: ' + ctx.cause"
+    edges: {RESTARTED: feedback, DECLINED: diagnosed, FAILED: hand_to_engineers, UNCONFIRMED: hand_to_engineers}
+
+  open_ticket:
+    type: ACT
+    tool: tickets.create
+    input:
+      account_id: ctx.account.account_id
+      instance_id: ctx.instance.instance_id
+      category: "ctx.cause == 'HARDWARE_FAULT' || ctx.cause == 'OVERHEATING' ? 'HARDWARE' : 'PERFORMANCE'"
+      priority: "ctx.cause == 'HARDWARE_FAULT' ? 'HIGH' : 'NORMAL'"
+      subject: "ctx.cause + ' on ' + ctx.instance.instance_id"
+      details: "'Symptom: ' + ctx.symptom + '. Customer: ' + ctx.problem + '. ' + ctx.note"
+    idempotency_key: "traversal.id + ':' + ctx.instance.instance_id + ':ticket'"
+    save_as: ctx.ticket
+    edges: {confirmed: tell_ticket, failed: hand_to_engineers, unknown: hand_to_engineers}
+
+  tell_ticket:
+    type: INFORM
+    message: ticket_opened
+    edges: {next: feedback}
+
+  feedback:
+    type: SUBGRAPH
+    graph: collect_feedback@1
+    input: {topic: "'Diagnose a GPU problem'", account_id: ctx.account.account_id}
+    edges: {DONE: route_by_choice}
+
+  route_by_choice:
+    type: BRANCH
+    switch: ctx.chosen
+    edges: {RESTART: restarted, default: ticket_opened}
+
+  # ---- people ----
+  hand_to_engineers:
+    type: HANDOFF
+    queue: hardware_engineering
+    reason_codes: "['GPU_PROBLEM', ctx.cause]"
+    summary: engineer_summary
+    customer_message: engineers_have_it
+    sla: 30m
+    edges: {release: handed_off, sla_breach: tell_delay}
+
+  hand_to_support:
+    type: HANDOFF
+    queue: platform_support
+    reason_codes: "['INSTANCE_NOT_CHECKED']"
+    summary: support_summary
+    customer_message: support_has_it
+    sla: 30m
+    edges: {release: handed_off, sla_breach: tell_delay}
+
+  talk_to_person:
+    type: SUBGRAPH
+    graph: handoff@1
+    input: {topic: "'Diagnose a GPU problem'"}
+    edges: {HANDED_OFF: handed_off}
+
+  tell_delay:      {type: INFORM,  message: delay,      edges: {next: handed_off}}
+  tell_incident:   {type: RESPOND, message: incident,   edges: {next: known_incident}}
+  tell_restarting: {type: RESPOND, message: restarting, edges: {next: diagnosed}}
+  tell_expired:    {type: RESPOND, message: expired,    edges: {next: expired}}
+
+  diagnosed:        {type: COMPLETE, outcome: DIAGNOSED}
+  restarted:        {type: COMPLETE, outcome: RESTARTED}
+  ticket_opened:    {type: COMPLETE, outcome: TICKET_OPENED}
+  known_incident:   {type: COMPLETE, outcome: KNOWN_INCIDENT}
+  nothing_to_check: {type: COMPLETE, outcome: NOTHING_TO_CHECK}
+  handed_off:       {type: COMPLETE, outcome: HANDED_OFF}
+  expired:          {type: COMPLETE, outcome: EXPIRED}
+
+policies:
+  # What the readings say on their own. Used when the investigation gives no usable finding.
+  known_faults:
+    output:
+      cause:  {type: "enum[HARDWARE_FAULT, OVERHEATING, SOFTWARE_ERROR, NO_FAULT_FOUND]"}
+      action: {type: "enum[RESTART, OPEN_TICKET, TALK_TO_ENGINEER]"}
+    rules:
+      - id: MEMORY_ERRORS
+        when: "ctx.health.ecc_uncorrected_total > 0"
+        then: {cause: "'HARDWARE_FAULT'", action: "'OPEN_TICKET'"}
+      - id: HARDWARE_XID   # the Xid codes that point to the hardware rather than a program
+        when: "ctx.health.xid_errors.exists(x, x.code in [48, 62, 64, 74, 79, 92, 94, 95])"
+        then: {cause: "'HARDWARE_FAULT'", action: "'OPEN_TICKET'"}
+      - id: TOO_HOT
+        when: "ctx.health.thermal_throttling || ctx.health.max_temperature_c > ctx.health.max_safe_temperature_c"
+        then: {cause: "'OVERHEATING'", action: "'OPEN_TICKET'"}
+      - id: OTHER_XID
+        when: "ctx.health.xid_error_count > 0"
+        then: {cause: "'SOFTWARE_ERROR'", action: "'RESTART'"}
+      - id: NOTHING_WRONG
+        when: "true"
+        then: {cause: "'NO_FAULT_FOUND'", action: "'TALK_TO_ENGINEER'"}
+    on_unknown: {cause: "'NO_FAULT_FOUND'", action: "'TALK_TO_ENGINEER'"}
+
+prompts:
+  find_cause: |
+    Find the most likely cause of the problem with this GPU instance, and the one next step that
+    fits it. You work for the support desk of a GPU cloud and can only read.
+
+    How to work:
+    - Start with the instance's health. Then read only what can confirm or rule out a cause:
+      its recent events, active incidents in its region, the account's other instances, and
+      help articles for an error code you saw.
+    - Weigh the readings above what the customer believes. The customer's message says what they
+      notice, not why it happens.
+    - Prefer the cause that explains every abnormal reading. When two fit equally well, or a
+      reading you need is missing, lower your confidence instead of choosing.
+
+    What to return:
+    - cause: HARDWARE_FAULT for a failing GPU or its memory; OVERHEATING when heat limits the
+      GPUs; SOFTWARE_ERROR when a program or the driver is stuck and the hardware looks sound;
+      NO_FAULT_FOUND when the readings are normal.
+    - recommendation: RESTART only when a restart can clear the cause; OPEN_TICKET when the data
+      centre has to repair or cool something; TALK_TO_ENGINEER when the readings do not settle it.
+    - confidence: from 0 to 1, how well the readings support this cause.
+    - explanation: two or three plain sentences for an engineer, naming the readings you used.
+    - evidence: one entry for each tool result that supports the cause, with what it shows.
+
+responses: {$include: responses.yaml}

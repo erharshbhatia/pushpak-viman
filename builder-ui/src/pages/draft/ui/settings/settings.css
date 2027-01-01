@@ -1,0 +1,399 @@
+/*
+ * The Settings tab in the console look: a save row,
+ * three blocks and Advanced, one column on the canvas. Controls are the component library; the
+ * builder's tokens come from console.css's `.legacy-kit` bridge. Every rule starts with
+ * `div.settings-page` so it outranks builder.css's settings rules.
+ */
+div.settings-page {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  /* The canvas SDK sets every element's font from this variable; the page uses the console's. */
+  --wb-font-family: var(--font-sans);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  color: var(--color-text);
+}
+
+div.settings-page .settings-main.settings-single {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1000px;
+  margin: 0;
+  padding: 20px 28px 40px;
+  overflow: visible;
+}
+
+/* The save row: what is saved on the left, Undo and Save draft on the right. */
+div.settings-page .settings-savebar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+div.settings-page .settings-savebar > .status {
+  order: -1;
+  margin-right: auto;
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+div.settings-page .settings-savebar > button.primary {
+  order: 2;
+}
+
+/* A block (About, How customers start this, Where and when) and every Advanced panel. */
+
+div.settings-page .settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+}
+
+div.settings-page .settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px 16px;
+}
+
+/* About: name and owner side by side, what it does across. */
+div.settings-page [data-testid="settings-about-fields"] {
+  grid-template-columns: 1fr 1fr;
+}
+
+div.settings-page [data-testid="settings-about-fields"] > :nth-child(n + 3) {
+  grid-column: 1 / -1;
+}
+
+div.settings-page .settings-help {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-tertiary);
+}
+
+div.settings-page .settings-row {
+  gap: 8px;
+  margin: 0;
+}
+
+div.settings-page .settings-error {
+  color: var(--color-danger-text);
+}
+
+div.settings-page .settings-ok {
+  color: var(--color-success-text);
+}
+
+div.settings-page .settings-warnings {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--color-warning-border);
+  border-radius: 8px;
+  background: var(--color-warning-bg);
+  color: var(--color-warning-text);
+}
+
+div.settings-page .settings-warnings ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+div.settings-page .alert {
+  padding: 10px 14px;
+  border: 1px solid var(--color-danger-border);
+  border-radius: 8px;
+  background: var(--color-danger-bg);
+  color: var(--color-danger-text);
+}
+
+/* How customers start this: what they might say, one row per language. */
+div.settings-page .settings-examples {
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+div.settings-page .settings-examples + .settings-examples {
+  margin-top: -1px;
+}
+
+div.settings-page .settings-examples textarea {
+  flex: 1;
+}
+
+div.settings-page .settings-language {
+  min-width: 110px;
+  padding-top: 5px;
+  font-weight: 500;
+}
+
+div.settings-page .settings-language.unknown {
+  color: var(--color-warning-text);
+}
+
+/* Where and when. */
+div.settings-page .settings-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 16px;
+}
+
+div.settings-page .settings-channels,
+div.settings-page .settings-wait {
+  margin: 0;
+}
+
+div.settings-page .settings-wait {
+  flex-wrap: wrap;
+  align-items: center;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+}
+
+div.settings-page .settings-wait input[type="number"] {
+  width: 64px;
+}
+
+div.settings-page .settings-wait select {
+  width: auto;
+  min-width: 110px;
+}
+
+div.settings-page .settings-intents {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+div.settings-page .settings-intents > .settings-card {
+  align-self: stretch;
+}
+
+div.settings-page [data-testid="intent-card"] > .settings-row:first-child {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+div.settings-page [data-testid="intent-card"] > .settings-row:first-child > .settings-field {
+  flex: 1;
+}
+
+div.settings-page [data-testid="intent-card"] > .settings-row:first-child > button {
+  margin-top: 26px;
+}
+
+div.settings-page .settings-lang,
+div.settings-page .settings-channel {
+  margin-left: 12px;
+}
+
+/* Advanced: one card, its facts, then each part as a fold. */
+div.settings-page .settings-advanced {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+div.settings-page :is(.settings-advanced, .settings-subsection) > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 20px;
+  list-style: none;
+  cursor: pointer;
+  font-size: var(--text-sm);
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+div.settings-page :is(.settings-advanced, .settings-subsection) > summary::-webkit-details-marker {
+  display: none;
+}
+
+div.settings-page :is(.settings-advanced, .settings-subsection) > summary::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  flex: none;
+  background: var(--color-text-tertiary);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M181.66 133.66l-80 80a8 8 0 0 1-11.32-11.32L164.69 128 90.34 53.66a8 8 0 0 1 11.32-11.32l80 80a8 8 0 0 1 0 11.32Z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  transition: transform 120ms var(--ease-out);
+}
+
+div.settings-page :is(.settings-advanced, .settings-subsection)[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+div.settings-page .settings-advanced[open] > summary {
+  border-bottom: 1px solid var(--color-border);
+}
+
+div.settings-page .settings-facts {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+/* In Advanced the facts sit under the card's summary row; in a block (a part's interface) flat. */
+div.settings-page .settings-advanced > .settings-facts {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+div.settings-page .settings-facts > dd.muted {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-tertiary);
+}
+
+div.settings-page .settings-facts dt {
+  color: var(--color-text-tertiary);
+}
+
+div.settings-page .settings-facts dd {
+  margin: 0;
+}
+
+div.settings-page .settings-advanced > .settings-help {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+div.settings-page .settings-subsection {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0 20px 0 39px;
+  border-left: 0;
+}
+
+div.settings-page .settings-subsection + .settings-subsection {
+  border-top: 1px solid var(--color-border);
+}
+
+div.settings-page .settings-subsection > summary {
+  margin-left: -19px;
+  padding: 14px 0;
+}
+
+div.settings-page .settings-subsection[open] {
+  padding-bottom: 18px;
+}
+
+div.settings-page .settings-subsection > button.link {
+  align-self: flex-start;
+}
+
+/*
+ * A panel inside a fold sits flat; its title repeats the fold's name, so only its "?" shows, at
+ * the end of the fold's row (the heading stays for screen readers).
+ */
+div.settings-page .settings-subsection > .settings-panel {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  gap: 10px;
+}
+
+div.settings-page .settings-subsection > .settings-panel > h2 {
+  position: absolute;
+  top: 14px;
+  right: 20px;
+  font-size: 0;
+  line-height: 0;
+}
+
+div.settings-page .settings-subsection > .settings-panel > h2 .help-link {
+  font-size: 11px;
+  line-height: normal;
+}
+
+div.settings-page .settings-summary {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+div.settings-page .settings-summary > li {
+  padding: 7px 12px;
+  color: var(--color-text-secondary);
+}
+
+div.settings-page .settings-summary > li + li {
+  border-top: 1px solid var(--color-border);
+}
+
+div.settings-page .settings-summary:empty {
+  display: none;
+}
+
+/* Tables (shared numbers, information, rules). */
+div.settings-page .settings-table {
+  width: 100%;
+  margin: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+}
+
+div.settings-page .settings-table th {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-subtle);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-text-tertiary);
+}
+
+div.settings-page .settings-table td {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+div.settings-page .settings-table tr:last-child > td {
+  border-bottom: 0;
+}
+
+div.settings-page .settings-message-title {
+  flex: 1;
+  font-weight: 600;
+}
+
+div.settings-page .settings-checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  columns: 2 220px;
+}

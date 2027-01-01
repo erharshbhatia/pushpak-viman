@@ -1,0 +1,30 @@
+# Test graph: the root takes a code under its own name and form, then a called graph
+# asks for another number. Test-only names.
+graph: {id: toy_keep, version: 1, kind: ROOT, title: Toy keep}
+intents:
+  - id: TOY_KEEP
+    description: Customer wants something kept
+    examples: {en: ["keep it"]}
+    buttons: [menu.toy_keep]
+requires: {channels: [CLI]}
+context:
+  code: {type: string, source: CUSTOMER}
+entry: ask_code
+defaults: {prompt_ttl: 1h, on_prompt_expired: done}
+nodes:
+  ask_code:
+    type: COLLECT
+    prompt: ask_code
+    slot: {name: code, type: string, extract: pattern, pattern: '^[0-9]{6}$'}
+    max_attempts: 2
+    save_as: ctx.code
+    edges: {next: other, exhausted: done}
+  other:
+    type: SUBGRAPH
+    graph: toy_other@1
+    edges: {GIVEN: shown}
+  shown: {type: RESPOND, message: shown, edges: {next: done}}
+  done: {type: COMPLETE, outcome: SHOWN}
+responses:
+  ask_code: {mode: TEMPLATE, text: {en: {default: "Your code?"}}}
+  shown: {mode: TEMPLATE, text: {en: {default: "Kept."}}}

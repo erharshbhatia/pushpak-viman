@@ -1,0 +1,324 @@
+{
+  "graph_id": "pick_instance",
+  "version": 1,
+  "kind": "SUBGRAPH",
+  "spec": {
+    "graph": {
+      "id": "pick_instance",
+      "version": 1,
+      "kind": "SUBGRAPH",
+      "title": "Pick an instance",
+      "description": "Settle which of the account's GPU instances the request is about",
+      "owner": "platform-support",
+      "connectors": [
+        "gpucloud"
+      ]
+    },
+    "intents": null,
+    "interface": {
+      "inputs": {
+        "account_id": {
+          "type": "string",
+          "required": true
+        },
+        "wanted": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "outputs": {
+        "instance": {
+          "type": "gpucloud.Instance",
+          "required": true
+        }
+      },
+      "outcomes": [
+        "PICKED",
+        "NO_INSTANCE",
+        "UNAVAILABLE"
+      ]
+    },
+    "requires": null,
+    "params": {},
+    "types": {},
+    "context": {
+      "instances": {
+        "type": "list<gpucloud.Instance>",
+        "source": "ENTERPRISE",
+        "freshness": null,
+        "pii": false
+      },
+      "instance": {
+        "type": "gpucloud.Instance",
+        "source": "CUSTOMER",
+        "freshness": null,
+        "pii": false
+      }
+    },
+    "entry": "list_instances",
+    "defaults": null,
+    "nodes": {
+      "list_instances": {
+        "edges": {
+          "next": "route_by_count",
+          "error": "tell_unavailable"
+        },
+        "type": "FETCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "calls": {
+          "instances": {
+            "tool": "instances.list",
+            "input": {
+              "account_id": "input.account_id"
+            },
+            "save_as": "ctx.instances",
+            "optional": false
+          }
+        },
+        "deadline": "5s"
+      },
+      "route_by_count": {
+        "edges": {
+          "next": [
+            {
+              "when": "count(ctx.instances) == 0",
+              "to": "tell_none"
+            },
+            {
+              "when": "has(input.wanted) && ctx.instances.exists(i, i.instance_id == input.wanted || i.name == input.wanted)",
+              "to": "take_wanted"
+            },
+            {
+              "when": "has(input.wanted)",
+              "to": "tell_not_in_account"
+            },
+            {
+              "when": "count(ctx.instances) == 1",
+              "to": "take_only"
+            },
+            {
+              "when": null,
+              "to": "ask_instance"
+            }
+          ]
+        },
+        "type": "BRANCH",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "switch": null
+      },
+      "take_wanted": {
+        "edges": {
+          "next": "picked"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.instance": "first(ctx.instances.filter(i, i.instance_id == input.wanted || i.name == input.wanted))"
+        }
+      },
+      "take_only": {
+        "edges": {
+          "next": "picked"
+        },
+        "type": "SET",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "set": {
+          "ctx.instance": "first(ctx.instances)"
+        }
+      },
+      "ask_instance": {
+        "edges": {
+          "next": "picked"
+        },
+        "type": "CHOOSE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "prompt": "ask_instance",
+        "prompt_ttl": null,
+        "options": "ctx.instances",
+        "option_id": "item.instance_id",
+        "option_label": "instance_label",
+        "option_description": "instance_detail",
+        "extra_options": [],
+        "choices": null,
+        "choice_labels": null,
+        "first": null,
+        "save_as": "ctx.instance"
+      },
+      "tell_not_in_account": {
+        "edges": {
+          "next": "ask_instance"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "not_in_account"
+      },
+      "tell_none": {
+        "edges": {
+          "next": "no_instance"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "no_instance"
+      },
+      "tell_unavailable": {
+        "edges": {
+          "next": "unavailable"
+        },
+        "type": "INFORM",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "message": "unavailable"
+      },
+      "picked": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "PICKED",
+        "output": {
+          "instance": "ctx.instance"
+        }
+      },
+      "no_instance": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "NO_INSTANCE",
+        "output": {}
+      },
+      "unavailable": {
+        "edges": {},
+        "type": "COMPLETE",
+        "title": null,
+        "description": null,
+        "timeout": null,
+        "guard": null,
+        "outcome": "UNAVAILABLE",
+        "output": {}
+      }
+    },
+    "policies": {},
+    "responses": {
+      "ask_instance": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "Which instance is this about?"
+          },
+          "hi": {
+            "default": "यह किस इंस्टेंस के बारे में है?"
+          },
+          "bn": {
+            "default": "এটা কোন ইনস্ট্যান্সের বিষয়ে?"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "instance_label": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ item.name }}"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "instance_detail": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "{{ item.gpu_count }} × {{ item.gpu_type }}, {{ item.region }} ({{ item.instance_id }})"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "not_in_account": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I can't find that instance in your account."
+          },
+          "hi": {
+            "default": "वह इंस्टेंस आपके अकाउंट में नहीं मिला।"
+          },
+          "bn": {
+            "default": "ওই ইনস্ট্যান্সটা আপনার অ্যাকাউন্টে পাওয়া গেল না।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "no_instance": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "This account has no GPU instances, so there is nothing to check."
+          },
+          "hi": {
+            "default": "इस अकाउंट में कोई GPU इंस्टेंस नहीं है, इसलिए जाँचने के लिए कुछ नहीं है।"
+          },
+          "bn": {
+            "default": "এই অ্যাকাউন্টে কোনো GPU ইনস্ট্যান্স নেই, তাই দেখার মতো কিছু নেই।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      },
+      "unavailable": {
+        "mode": "TEMPLATE",
+        "text": {
+          "en": {
+            "default": "I can't see the account's instances at the moment."
+          },
+          "hi": {
+            "default": "इस समय अकाउंट के इंस्टेंस दिखाई नहीं दे रहे हैं।"
+          },
+          "bn": {
+            "default": "এই মুহূর্তে অ্যাকাউন্টের ইনস্ট্যান্সগুলো দেখা যাচ্ছে না।"
+          }
+        },
+        "instructions": null,
+        "evidence": [],
+        "fallback": null
+      }
+    },
+    "prompts": {}
+  },
+  "layout": null
+}

@@ -1,0 +1,58 @@
+# Buttons, and typed answers given as the reading the model would make, so no scenario needs a
+# model.
+scenarios:
+  - id: I1
+    title: The chat's phone number is registered, so nothing is asked
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {}
+    script:
+      - expect: {status: COMPLETED}
+    assert:
+      outcome: IDENTIFIED
+      tool_calls: {accounts.find: 1, engine.contact.link_customer: 1}
+
+  - id: I2
+    title: An unregistered phone number opens nothing, and nothing is asked that could
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100099"}
+    input: {}
+    script:
+      - expect: {status: COMPLETED, says: ["couldn't find an account"]}
+    assert: {outcome: NOT_IDENTIFIED, tool_calls: {accounts.find: 1}}
+
+  - id: I3
+    title: The customer names their own account
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {named_account: "AK-1001"}
+    script:
+      - expect: {status: COMPLETED}
+    assert: {outcome: IDENTIFIED, tool_calls: {accounts.find: 1}}
+
+  - id: I4
+    title: The customer names another customer's account
+    fixture: all
+    contact: {channel: CLI, mobile: "5550100001"}
+    input: {named_account: "AK-1006"}
+    script:
+      - expect: {status: COMPLETED, says: ["can't open that account"]}
+    assert: {outcome: NOT_IDENTIFIED, tool_calls: {engine.contact.link_customer: 0}}
+
+  - id: I5
+    title: An unregistered number names a registered account by its email address
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100099"}
+    input: {named_account: "asha.verma@example.com"}
+    script:
+      - expect: {status: COMPLETED, says: ["can't open that account"]}
+    assert: {outcome: NOT_IDENTIFIED}
+
+  - id: I6
+    title: An unregistered number names a registered phone number
+    fixture: healthy
+    contact: {channel: CLI, mobile: "5550100099"}
+    input: {named_account: "5550100001"}
+    script:
+      - expect: {status: COMPLETED, says: ["can't open that account"]}
+    assert: {outcome: NOT_IDENTIFIED}

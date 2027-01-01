@@ -1,0 +1,23 @@
+# A question inside a subgraph; the root graph allows a request for a person.
+graph: {id: human_nested, version: 1, kind: ROOT, title: Nested question with a person}
+intents:
+  - {id: human_nested, description: Nested with a person, examples: {en: ["nested person"]}}
+context:
+  answer: {type: "map<string, string>", source: COMPUTED}
+entry: go
+defaults: {prompt_ttl: 2h, on_prompt_expired: expired, on_human_request: to_person}
+nodes:
+  go:
+    type: SUBGRAPH
+    graph: inner@1
+    input: {label: "'outer'"}
+    save_as: ctx.answer
+    edges: {AGREED: done, DECLINED: done}
+  done: {type: COMPLETE, outcome: DONE}
+  to_person: {type: RESPOND, message: person, edges: {next: with_person}}
+  with_person: {type: COMPLETE, outcome: PERSON}
+  expired: {type: RESPOND, message: expired, edges: {next: closed}}
+  closed: {type: COMPLETE, outcome: EXPIRED}
+responses:
+  person: {mode: TEMPLATE, text: {en: {default: "Connecting you to a person."}}}
+  expired: {mode: TEMPLATE, text: {en: {default: "Expired."}}}
